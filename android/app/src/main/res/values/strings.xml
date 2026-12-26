@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Void Walls</string>
+    <string name="live_wallpaper_label">Void Walls · Live</string>
+    <string name="live_wallpaper_description">Looping live wallpaper from Void Walls</string>
+</resources>

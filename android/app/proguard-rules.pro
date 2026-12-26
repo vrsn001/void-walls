@@ -1,0 +1,3 @@
+-keepattributes *Annotation*
+-keepclassmembers class com.voidwalls.app.data.model.** { *; }
+-dontwarn kotlinx.serialization.**
