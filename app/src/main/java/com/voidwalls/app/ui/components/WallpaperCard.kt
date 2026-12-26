@@ -1,17 +1,12 @@
 package com.voidwalls.app.ui.components
 
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,24 +18,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.Smartphone
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -53,242 +43,154 @@ import coil3.request.crossfade
 import coil3.size.Precision
 import com.voidwalls.app.data.model.Wallpaper
 import com.voidwalls.app.ui.theme.LocalVoidColorway
-import com.voidwalls.app.ui.theme.VoidDimens
-import com.voidwalls.app.ui.theme.VoidPalette
-import kotlinx.coroutines.delay
+
+/** Real aspect ratio, clamped so a single extreme image can't break the masonry rhythm. */
+fun Wallpaper.cardAspect(): Float {
+    val w = width ?: 0
+    val h = height ?: 0
+    if (w > 0 && h > 0) return (w.toFloat() / h).coerceIn(0.52f, 1.85f)
+    return if (isVertical) 9f / 16f else 16f / 10f
+}
+
+fun Wallpaper.displayTitle(): String =
+    title.replace('_', ' ').replace('-', ' ').trim()
+        .replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+
+fun Wallpaper.qualityBadge(): String? {
+    val w = maxOf(width ?: 0, height ?: 0)
+    return when {
+        w >= 3800 -> "4K"
+        w >= 2500 -> "2K"
+        else -> null
+    }
+}
 
 @Composable
 fun WallpaperCard(
     wallpaper: Wallpaper,
     isFavorite: Boolean,
+    showTitle: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     onToggleFavorite: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val accent = LocalVoidColorway.current.accent
     val context = LocalContext.current
-    val aspect = if (wallpaper.isVertical) 9f / 15f else 16f / 10f
-    val shape = RoundedCornerShape(VoidDimens.CardRadius)
+    val shape = RoundedCornerShape(18.dp)
+    val aspect = remember(wallpaper.id) { wallpaper.cardAspect() }
+    val title = remember(wallpaper.id) { wallpaper.displayTitle() }
+    val badge = remember(wallpaper.id) { wallpaper.qualityBadge() }
 
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-
-    val cardScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.965f else 1f,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "cardPressScale",
-    )
-
-    var heartPopTrigger by remember { mutableStateOf(false) }
+    // Heart pop: springs past 1 when the card gets saved.
+    val heartScale = remember { Animatable(1f) }
     LaunchedEffect(isFavorite) {
         if (isFavorite) {
-            heartPopTrigger = true
-            delay(200)
-            heartPopTrigger = false
+            heartScale.snapTo(0.6f)
+            heartScale.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = Spring.StiffnessMedium))
         }
     }
-    val heartScale by animateFloatAsState(
-        targetValue = if (heartPopTrigger) 1.32f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-        label = "heartPop",
-    )
 
-    val favBg by animateColorAsState(
-        targetValue = if (isFavorite) VoidPalette.VoidRose.copy(alpha = 0.28f) else Color(0xBD06060A),
-        label = "favBg",
-    )
-    val favBorder by animateColorAsState(
-        targetValue = if (isFavorite) VoidPalette.VoidRose.copy(alpha = 0.85f) else VoidPalette.VoidBorderStrong,
-        label = "favBorder",
-    )
-
-    val displayTitle = remember(wallpaper.title) {
-        wallpaper.title.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
-    }
-    val specLabel = remember(wallpaper.id) { compactSpec(wallpaper) }
-
-    Column(
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .graphicsLayer {
-                scaleX = cardScale
-                scaleY = cardScale
-            }
+            .aspectRatio(aspect)
+            .pressable(fx = null, pressedScale = 0.955f, onLongClick = onLongClick, onClick = onClick)
             .clip(shape)
-            .background(VoidPalette.VoidSurface)
-            .border(1.dp, if (isPressed) accent.copy(alpha = 0.65f) else VoidPalette.VoidBorder, shape)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick,
-            ),
+            .background(Color(0xFF0E0F18)),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(aspect)
-                .background(Color(0xFF0C0D14)),
-        ) {
-            AsyncImage(
-                model = ImageRequest.Builder(context)
-                    .data(wallpaper.thumbnailUrl)
-                    .size(480, 320)
-                    .precision(Precision.INEXACT)
-                    .crossfade(180)
-                    .build(),
-                contentDescription = displayTitle,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
+        AsyncImage(
+            model = ImageRequest.Builder(context)
+                .data(wallpaper.thumbnailUrl)
+                .size(600, 600)
+                .precision(Precision.INEXACT)
+                .crossfade(220)
+                .build(),
+            contentDescription = title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
 
+        // Hairline inner edge so dark wallpapers still read as cards on AMOLED black.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .border(0.75.dp, Color.White.copy(alpha = 0.07f), shape),
+        )
+
+        if (showTitle) {
             Box(
-                modifier = Modifier
+                Modifier
                     .fillMaxWidth()
                     .align(Alignment.BottomCenter)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.62f)),
-                        ),
-                    )
-                    .padding(vertical = 12.dp),
-            )
-
-            Row(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(8.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f))))
+                    .padding(start = 12.dp, end = 44.dp, top = 22.dp, bottom = 10.dp),
             ) {
-                if (wallpaper.isAnimated) {
-                    BadgeChip(
-                        text = if (wallpaper.isVideo) "60FPS" else "GIF",
-                        color = VoidPalette.VoidAmber,
-                        icon = Icons.Default.Movie,
-                    )
-                }
-                if (wallpaper.isVertical) {
-                    BadgeChip(
-                        text = "9:16",
-                        color = accent,
-                        icon = Icons.Default.Smartphone,
-                    )
-                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold),
+                    color = Color.White.copy(alpha = 0.95f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
+        }
 
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (wallpaper.isAnimated) CardBadge(if (wallpaper.isVideo) "LIVE" else "GIF", accent, Icons.Default.PlayArrow)
+            if (badge != null && !wallpaper.isAnimated) CardBadge(badge, Color.White, null)
+        }
+
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(6.dp)
+                .size(34.dp)
+                .pressable(fx = null, pressedScale = 0.8f, onClick = onToggleFavorite),
+            contentAlignment = Alignment.Center,
+        ) {
             Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(8.dp)
-                    .size(32.dp)
+                Modifier
+                    .size(28.dp)
                     .clip(CircleShape)
-                    .background(favBg)
-                    .border(1.dp, favBorder, CircleShape)
-                    .clickable(onClick = onToggleFavorite),
+                    .background(Color.Black.copy(alpha = if (isFavorite) 0.55f else 0.35f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                    contentDescription = "Toggle Stash",
-                    tint = if (isFavorite) VoidPalette.VoidRose else Color.White.copy(alpha = 0.88f),
+                    contentDescription = if (isFavorite) "Remove from Stash" else "Save to Stash",
+                    tint = if (isFavorite) Color(0xFFFF4D6D) else Color.White.copy(alpha = 0.9f),
                     modifier = Modifier
-                        .size(16.dp)
+                        .size(15.dp)
                         .graphicsLayer {
-                            scaleX = heartScale
-                            scaleY = heartScale
+                            scaleX = heartScale.value
+                            scaleY = heartScale.value
                         },
                 )
             }
         }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(VoidPalette.VoidSurface)
-                .padding(horizontal = 10.dp, vertical = 9.dp),
-        ) {
-            Text(
-                text = displayTitle,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                color = Color(0xFFF8FAFC),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = wallpaper.categoryLabel,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                    color = VoidPalette.VoidMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 6.dp),
-                )
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(accent.copy(alpha = 0.11f))
-                        .padding(horizontal = 5.dp, vertical = 1.5.dp),
-                ) {
-                    Text(
-                        text = specLabel,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, fontWeight = FontWeight.Bold),
-                        color = accent,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
     }
-}
-
-private fun compactSpec(w: Wallpaper): String {
-    val raw = w.resolutionBadge ?: ""
-    val badge = when {
-        raw.contains("4K", ignoreCase = true) -> "4K"
-        raw.contains("2K", ignoreCase = true) -> "2K"
-        raw.contains("1080", ignoreCase = true) -> "1080p"
-        raw.contains("9:16", ignoreCase = true) -> "9:16"
-        raw.contains("60FPS", ignoreCase = true) -> "60FPS"
-        raw.isBlank() -> w.resolution ?: "HD"
-        else -> raw
-    }
-    return "$badge · ${w.format}"
 }
 
 @Composable
-private fun BadgeChip(
-    text: String,
-    color: Color,
-    icon: ImageVector,
-) {
+private fun CardBadge(text: String, color: Color, icon: androidx.compose.ui.graphics.vector.ImageVector?) {
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(Color(0xD8050508))
-            .border(1.dp, color.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
-            .padding(horizontal = 6.dp, vertical = 3.dp),
+            .clip(RoundedCornerShape(50))
+            .background(Color.Black.copy(alpha = 0.5f))
+            .padding(horizontal = 7.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = color,
-            modifier = Modifier.size(10.dp),
-        )
+        if (icon != null) Icon(icon, null, tint = color, modifier = Modifier.size(10.dp))
         Text(
             text = text,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, fontWeight = FontWeight.Bold),
+            style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.5.sp),
             color = color,
         )
     }

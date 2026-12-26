@@ -1,5 +1,8 @@
 package com.voidwalls.app.ui.components
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -114,13 +117,13 @@ fun StudioCrusherSheet(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(VoidPalette.VoidSurface)
-                .border(0.5.dp, VoidPalette.VoidBorder)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xFF111219))
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text("AMOLED // BLACK CRUSHER", style = MaterialTheme.typography.labelMedium, color = accent)
+            Text("AMOLED crush", style = MaterialTheme.typography.headlineSmall.copy(fontSize = 20.sp), color = Color.White)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     imageVector = Icons.Default.Refresh,
@@ -167,8 +170,8 @@ fun StudioCrusherSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(VoidPalette.VoidSurface)
-                .border(1.dp, VoidPalette.VoidBorder)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xFF111219))
                 .verticalScroll(rememberScrollState())
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -219,8 +222,8 @@ fun StudioCrusherSheet(
                 Box(
                     modifier = Modifier
                         .height(44.dp)
-                        .background(VoidPalette.VoidCard)
-                        .border(1.dp, accent.copy(alpha = 0.65f))
+                        .background(VoidPalette.VoidCard, RoundedCornerShape(14.dp))
+                        .border(1.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
                         .clickable(enabled = fullBitmap != null && !isBusy) {
                             fullBitmap?.let { src ->
                                 val processed = BlackCrusherEngine.processBitmap(src, params)

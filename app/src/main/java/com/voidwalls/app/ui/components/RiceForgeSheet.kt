@@ -1,5 +1,7 @@
 package com.voidwalls.app.ui.components
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -96,18 +98,7 @@ fun RiceForgeSheet(
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(VoidPalette.VoidSurface)
-                .border(0.5.dp, VoidPalette.VoidBorder)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text("UNIX RICE FORGE // ${wallpaper.title}", style = MaterialTheme.typography.labelMedium, color = accent, maxLines = 1)
-            Icon(Icons.Default.Close, "Close", tint = Color.White, modifier = Modifier.size(20.dp).clickable(onClick = onClose))
-        }
+        SheetHeader("Palette forge", wallpaper.displayTitle(), onClose, Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
 
         Row(modifier = Modifier.fillMaxWidth().background(VoidPalette.VoidSurface)) {
             listOf("ASCII", "DOTFILES").forEach { tab ->
@@ -115,8 +106,8 @@ fun RiceForgeSheet(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .background(if (sel) accent.copy(alpha = 0.14f) else Color.Transparent)
-                        .border(0.5.dp, if (sel) accent else VoidPalette.VoidBorder)
+                        .background(if (sel) accent.copy(alpha = 0.14f) else Color.Transparent, RoundedCornerShape(14.dp))
+                        .border(0.5.dp, if (sel) accent else VoidPalette.VoidBorder, RoundedCornerShape(14.dp))
                         .clickable { activeTab = tab }
                         .padding(vertical = 11.dp),
                     contentAlignment = Alignment.Center,
@@ -174,8 +165,8 @@ fun RiceForgeSheet(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(VoidPalette.VoidSurface)
-                            .border(1.dp, VoidPalette.VoidBorder)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFF111219))
                             .horizontalScroll(rememberScrollState())
                             .padding(10.dp),
                     ) {
@@ -210,8 +201,8 @@ fun RiceForgeSheet(
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .background(VoidPalette.VoidSurface)
-                                    .border(1.dp, VoidPalette.VoidBorder)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(Color(0xFF111219))
                                     .clickable {
                                         copyText(swatch.hex)
                                         onStatus("COPIED ${swatch.hex}")
@@ -236,8 +227,8 @@ fun RiceForgeSheet(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(VoidPalette.VoidSurface)
-                            .border(1.dp, VoidPalette.VoidBorder)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFF111219))
                             .padding(12.dp),
                     ) {
                         Text(code, fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = Color.White)
@@ -257,8 +248,8 @@ fun RiceForgeSheet(
 private fun CopyBar(label: String, accent: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
         modifier = modifier
-            .background(accent.copy(alpha = 0.14f))
-            .border(1.dp, accent.copy(alpha = 0.7f))
+            .background(accent.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
+            .border(1.dp, accent.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 11.dp, horizontal = 10.dp),
         horizontalArrangement = Arrangement.Center,

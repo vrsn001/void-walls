@@ -14,6 +14,8 @@ import coil3.request.crossfade
 import com.voidwalls.app.data.prefs.VoidPreferences
 import com.voidwalls.app.data.repo.WallpaperRepository
 import com.voidwalls.app.engine.RadioPlayerManager
+import com.voidwalls.app.engine.Feedback
+import com.voidwalls.app.engine.HapticEngine
 import com.voidwalls.app.engine.SoundEngine
 import com.voidwalls.app.engine.WallpaperApplier
 import okhttp3.OkHttpClient
@@ -30,7 +32,9 @@ class VoidWallsApplication : Application(), SingletonImageLoader.Factory {
 
     val preferences: VoidPreferences by lazy { VoidPreferences(this) }
     val repository: WallpaperRepository by lazy { WallpaperRepository(this, okHttpClient) }
-    val soundEngine: SoundEngine by lazy { SoundEngine(preferences) }
+    val soundEngine: SoundEngine by lazy { SoundEngine(this, preferences) }
+    val hapticEngine: HapticEngine by lazy { HapticEngine(this, preferences) }
+    val feedback: Feedback by lazy { Feedback(soundEngine, hapticEngine) }
     val wallpaperApplier: WallpaperApplier by lazy { WallpaperApplier(this, preferences, okHttpClient) }
     val radioManager: RadioPlayerManager by lazy { RadioPlayerManager(this, preferences, soundEngine) }
 
@@ -57,5 +61,11 @@ class VoidWallsApplication : Application(), SingletonImageLoader.Factory {
             }
             .crossfade(160)
             .build()
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        // Warm the sound pool so the very first tap already has its sample loaded.
+        soundEngine
     }
 }

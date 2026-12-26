@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.voidwalls.app.VoidWallsApplication
 import com.voidwalls.app.data.model.ThemeId
 import com.voidwalls.app.data.model.Wallpaper
+import com.voidwalls.app.engine.Fx
 import com.voidwalls.app.engine.OutputFormat
 import com.voidwalls.app.engine.SizePreset
 import com.voidwalls.app.engine.WallpaperTarget
@@ -30,11 +31,11 @@ import kotlinx.coroutines.launch
 import kotlin.random.Random
 
 enum class MainTab(val id: String, val label: String, val shortLabel: String) {
-    STATIC_4K("all", "EXPLORE", "4K UHD"),
-    LIVE_60FPS("live", "LIVE", "60FPS"),
-    MOBILE_9_16("mobile", "9:16", "AMOLED"),
-    THE_VAULTS("vaults", "VAULTS", "ARCHIVES"),
-    THE_STASH("saved", "STASH", "SAVED"),
+    STATIC_4K("all", "Explore", "4K UHD"),
+    LIVE_60FPS("live", "Live", "60FPS"),
+    MOBILE_9_16("mobile", "Phone", "AMOLED"),
+    THE_VAULTS("vaults", "Vaults", "ARCHIVES"),
+    THE_STASH("saved", "Stash", "SAVED"),
 }
 
 data class CollectionSummary(
@@ -45,6 +46,7 @@ data class CollectionSummary(
 
 enum class ActiveModal {
     NONE,
+    CONTROL_CENTER,
     COMMAND_PALETTE,
     RADIO_POMODORO,
     COLORWAY,
@@ -72,6 +74,7 @@ class VoidViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as VoidWallsApplication
     val prefs = app.preferences
     val sound = app.soundEngine
+    val feedback = app.feedback
     val radio = app.radioManager
     val applier = app.wallpaperApplier
 
@@ -91,6 +94,7 @@ class VoidViewModel(application: Application) : AndroidViewModel(application) {
     val themeId = prefs.themeId
     val crtEnabled = prefs.crtEnabled
     val sfxEnabled = prefs.sfxEnabled
+    val hapticsEnabled = prefs.hapticsEnabled
     val gridCols = prefs.gridCols
 
     val featuredWallpapers: StateFlow<List<Wallpaper>> = _catalog.map { all ->
@@ -202,14 +206,14 @@ class VoidViewModel(application: Application) : AndroidViewModel(application) {
             app.repository.syncRemoteCatalog().onSuccess { remote ->
                 if (remote.size != _catalog.value.size) {
                     _catalog.value = remote
-                    setStatus("OTA SYNC // ${"%,d".format(remote.size)} ASSETS")
+                    setStatus("Library updated · ${"%,d".format(remote.size)} wallpapers")
                 }
             }
         }
     }
 
     fun selectTab(tab: MainTab) {
-        sound.playSwitch()
+        feedback(Fx.SWITCH)
         _uiState.update {
             it.copy(
                 mainTab = tab,
@@ -221,7 +225,7 @@ class VoidViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectCollection(label: String?) {
-        sound.playSwitch()
+        feedback(Fx.TAP)
         _uiState.update {
             it.copy(
                 mainTab = if (it.mainTab == MainTab.THE_VAULTS && label != null) MainTab.STATIC_4K else it.mainTab,
@@ -233,7 +237,7 @@ class VoidViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectQuickTag(tag: String?) {
-        sound.playSwitch()
+        feedback(Fx.TAP)
         _uiState.update {
             val next = if (it.quickTag == tag) null else tag
             it.copy(
@@ -249,7 +253,7 @@ class VoidViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun resetFilters() {
-        sound.playSwitch()
+        feedback(Fx.SWITCH)
         _debouncedQuery.value = ""
         _uiState.update {
             it.copy(
@@ -263,7 +267,7 @@ class VoidViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openLightbox(w: Wallpaper) {
-        sound.playSwitch()
+        feedback(Fx.OPEN)
         _uiState.update { it.copy(lightboxWallpaper = w) }
     }
 
@@ -272,14 +276,14 @@ class VoidViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun closeLightbox() {
-        sound.playSwitch()
+        feedback(Fx.CLOSE)
         _uiState.update { it.copy(lightboxWallpaper = null, activeModal = ActiveModal.NONE) }
     }
 
     fun openRandom() {
         val list = filteredWallpapers.value.ifEmpty { _catalog.value }
         if (list.isEmpty()) return
-        sound.playShuffle()
+        feedback(Fx.SHUFFLE)
         val picked = list[Random.nextInt(list.size)]
         _uiState.update {
             it.copy(
@@ -291,50 +295,51 @@ class VoidViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleFavorite(w: Wallpaper) {
         val saved = prefs.toggleFavorite(w.id)
-        sound.playStash(saved)
-        val msg = "${if (saved) "STASHED" else "REMOVED"} // ${w.title}"
-        setStatus(msg)
+        feedback(if (saved) Fx.STASH else Fx.UNSTASH)
+        _uiState.update { it.copy(statusMsg = if (saved) "Saved to Stash" else "Removed from Stash") }
     }
 
     fun openModal(modal: ActiveModal) {
-        sound.playSwitch()
+        feedback(Fx.OPEN)
         _uiState.update { it.copy(activeModal = modal) }
     }
 
     fun closeModal() {
-        sound.playSwitch()
+        feedback(Fx.CLOSE)
         _uiState.update { it.copy(activeModal = ActiveModal.NONE) }
     }
 
     fun setTheme(id: ThemeId) {
-        sound.playCommand()
+        feedback(Fx.COMMAND)
         prefs.setTheme(id)
-        setStatus("THEME // ${id.name}")
     }
 
     fun toggleCrt() {
-        sound.playSwitch()
         val next = !crtEnabled.value
         prefs.setCrtEnabled(next)
-        setStatus("CRT FX // ${if (next) "ON" else "OFF"}")
+        feedback(if (next) Fx.TOGGLE_ON else Fx.TOGGLE_OFF)
     }
 
     fun toggleSfx() {
         val next = !sfxEnabled.value
         prefs.setSfxEnabled(next)
-        if (next) sound.playSwitch()
-        setStatus("SFX // ${if (next) "ON" else "MUTED"}")
+        feedback(if (next) Fx.TOGGLE_ON else Fx.TOGGLE_OFF)
+    }
+
+    fun toggleHaptics() {
+        val next = !hapticsEnabled.value
+        prefs.setHapticsEnabled(next)
+        feedback(if (next) Fx.TOGGLE_ON else Fx.TOGGLE_OFF)
     }
 
     fun cycleGridCols() {
-        sound.playSwitch()
+        feedback(Fx.TAP)
         val next = when (gridCols.value) {
             1 -> 2
             2 -> 3
             else -> 1
         }
         prefs.setGridCols(next)
-        setStatus("GRID // ${next}-COL")
     }
 
     fun applyStaticWallpaper(w: Wallpaper, target: WallpaperTarget) {
@@ -347,10 +352,10 @@ class VoidViewModel(application: Application) : AndroidViewModel(application) {
             }
             _uiState.update { it.copy(isBusyAction = false) }
             if (result.isSuccess) {
-                sound.playDownload()
-                setStatus("APPLIED // ${target.label}")
+                feedback(Fx.SUCCESS)
+                setStatus("Wallpaper set · ${target.label.lowercase().replaceFirstChar { it.uppercase() }}")
             } else {
-                setStatus("APPLY FAILED: ${result.exceptionOrNull()?.message}", isError = true)
+                setStatus("Couldn't set wallpaper", isError = true)
             }
         }
     }
@@ -361,10 +366,10 @@ class VoidViewModel(application: Application) : AndroidViewModel(application) {
             val res = applier.applyStaticWallpaper(bitmap, target)
             _uiState.update { it.copy(isBusyAction = false) }
             if (res.isSuccess) {
-                sound.playDownload()
-                setStatus("AMOLED APPLIED // ${target.label}")
+                feedback(Fx.SUCCESS)
+                setStatus("AMOLED wallpaper set")
             } else {
-                setStatus("APPLY FAILED: ${res.exceptionOrNull()?.message}", isError = true)
+                setStatus("Couldn't set wallpaper", isError = true)
             }
         }
     }
@@ -376,10 +381,10 @@ class VoidViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(isBusyAction = false) }
             res.fold(
                 onSuccess = { name ->
-                    sound.playDownload()
-                    setStatus("SAVED // $name")
+                    feedback(Fx.SUCCESS)
+                    setStatus("Saved to gallery")
                 },
-                onFailure = { err -> setStatus("EXPORT FAILED: ${err.message}", isError = true) },
+                onFailure = { err -> setStatus("Couldn't save image", isError = true) },
             )
         }
     }
@@ -390,10 +395,10 @@ class VoidViewModel(application: Application) : AndroidViewModel(application) {
             val res = applier.applyStaticWallpaper(bitmap, target)
             _uiState.update { it.copy(isBusyAction = false) }
             if (res.isSuccess) {
-                sound.playDownload()
-                setStatus("9:16 APPLIED // ${target.label}")
+                feedback(Fx.SUCCESS)
+                setStatus("Phone wallpaper set")
             } else {
-                setStatus("APPLY FAILED: ${res.exceptionOrNull()?.message}", isError = true)
+                setStatus("Couldn't set wallpaper", isError = true)
             }
         }
     }
@@ -405,26 +410,26 @@ class VoidViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(isBusyAction = false) }
             res.fold(
                 onSuccess = { name ->
-                    sound.playDownload()
-                    setStatus("SAVED 9:16 // $name")
+                    feedback(Fx.SUCCESS)
+                    setStatus("Saved 9:16 to gallery")
                 },
-                onFailure = { err -> setStatus("EXPORT FAILED: ${err.message}", isError = true) },
+                onFailure = { err -> setStatus("Couldn't save image", isError = true) },
             )
         }
     }
 
     fun downloadWallpaper(w: Wallpaper, format: OutputFormat, preset: SizePreset) {
         viewModelScope.launch {
-            sound.playDownload()
+            feedback(Fx.COMMAND)
             _uiState.update { it.copy(isBusyAction = true) }
             val res = applier.saveWallpaperToGallery(w, format, preset)
             _uiState.update { it.copy(isBusyAction = false) }
             res.fold(
                 onSuccess = { name ->
-                    sound.playDownload()
-                    setStatus("SAVED // $name")
+                    feedback(Fx.SUCCESS)
+                    setStatus("Saved to gallery")
                 },
-                onFailure = { err -> setStatus("SAVE FAILED: ${err.message}", isError = true) },
+                onFailure = { err -> setStatus("Couldn't save · check your connection", isError = true) },
             )
         }
     }
@@ -436,7 +441,7 @@ class VoidViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(isBusyAction = false) }
             res.fold(
                 onSuccess = { uri -> onUriReady(uri) },
-                onFailure = { err -> setStatus("SHARE FAILED: ${err.message}", isError = true) },
+                onFailure = { err -> setStatus("Couldn't prepare share", isError = true) },
             )
         }
     }
@@ -447,14 +452,15 @@ class VoidViewModel(application: Application) : AndroidViewModel(application) {
             val res = applier.stageLiveVideoAndLaunchChooser(w)
             _uiState.update { it.copy(isBusyAction = false) }
             if (res.isSuccess) {
-                setStatus("SELECT SET WALLPAPER IN CHOOSER")
+                setStatus("Tap \"Set wallpaper\" to finish")
             } else {
-                setStatus("LIVE LOOP FAILED: ${res.exceptionOrNull()?.message}", isError = true)
+                setStatus("Couldn't start live wallpaper", isError = true)
             }
         }
     }
 
     fun setStatus(msg: String, isError: Boolean = false) {
+        if (isError) feedback(Fx.ERROR)
         _uiState.update { it.copy(statusMsg = msg) }
         toastJob?.cancel()
         _toast.value = VoidToastNotice(System.currentTimeMillis(), msg, isError)

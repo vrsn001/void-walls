@@ -115,10 +115,10 @@ private val VoidTypography = Typography(
         letterSpacing = 0.6.sp,
     ),
     labelSmall = TextStyle(
-        fontFamily = JetBrainsMonoFamily,
+        fontFamily = PlusJakartaFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = 10.sp,
-        letterSpacing = 0.4.sp,
+        fontSize = 11.sp,
+        letterSpacing = 0.2.sp,
     ),
     bodyMedium = TextStyle(
         fontFamily = PlusJakartaFamily,
@@ -126,9 +126,10 @@ private val VoidTypography = Typography(
         fontSize = 13.sp,
     ),
     bodySmall = TextStyle(
-        fontFamily = JetBrainsMonoFamily,
+        fontFamily = PlusJakartaFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 11.sp,
+        fontSize = 12.5.sp,
+        lineHeight = 17.sp,
     ),
 )
 

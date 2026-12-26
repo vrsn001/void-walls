@@ -1,5 +1,7 @@
 package com.voidwalls.app.ui.components
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -71,21 +73,7 @@ fun RadioPomodoroSheet(
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(VoidPalette.VoidSurface)
-                .border(0.5.dp, VoidPalette.VoidBorder)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Default.Radio, null, tint = if (radioState.isLive) accent else VoidPalette.VoidMuted, modifier = Modifier.size(18.dp))
-                Text("CYBER_AUDIO // ${if (panelTab == "RADIO") "10-STATION HUD" else "POMODORO"}", style = MaterialTheme.typography.labelMedium, color = Color.White)
-            }
-            Icon(Icons.Default.Close, "Close", tint = Color.White, modifier = Modifier.size(20.dp).clickable(onClick = onClose))
-        }
+        SheetHeader("Radio & focus", "10 stations, ambient mixer and a Pomodoro timer", onClose, Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
 
         Row(modifier = Modifier.fillMaxWidth().background(VoidPalette.VoidSurface)) {
             listOf("RADIO" to "10-STATION TUNER", "POMO" to "POMODORO_HUD").forEach { (id, title) ->
@@ -93,8 +81,8 @@ fun RadioPomodoroSheet(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .background(if (sel) accent.copy(alpha = 0.14f) else Color.Transparent)
-                        .border(0.5.dp, if (sel) accent else VoidPalette.VoidBorder)
+                        .background(if (sel) accent.copy(alpha = 0.14f) else Color.Transparent, RoundedCornerShape(14.dp))
+                        .border(0.5.dp, if (sel) accent else VoidPalette.VoidBorder, RoundedCornerShape(14.dp))
                         .clickable { panelTab = id }
                         .padding(vertical = 11.dp),
                     contentAlignment = Alignment.Center,
@@ -119,8 +107,8 @@ fun RadioPomodoroSheet(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(VoidPalette.VoidSurface)
-                        .border(1.dp, if (radioState.isLive) accent.copy(alpha = 0.65f) else VoidPalette.VoidBorder)
+                        .background(VoidPalette.VoidSurface, RoundedCornerShape(14.dp))
+                        .border(1.dp, if (radioState.isLive) accent.copy(alpha = 0.65f) else VoidPalette.VoidBorder, RoundedCornerShape(14.dp))
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -144,8 +132,8 @@ fun RadioPomodoroSheet(
                         Box(
                             modifier = Modifier
                                 .size(42.dp)
-                                .background(if (radioState.isLive) accent else VoidPalette.VoidCard)
-                                .border(1.dp, accent)
+                                .background(if (radioState.isLive) accent else VoidPalette.VoidCard, RoundedCornerShape(14.dp))
+                                .border(1.dp, accent, RoundedCornerShape(14.dp))
                                 .clickable {
                                     val live = radioManager.toggleRadio()
                                     onStatus(if (live) "RADIO: ON AIR" else "RADIO: DISCONNECTED")
@@ -161,8 +149,8 @@ fun RadioPomodoroSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(44.dp)
-                            .background(Color.Black)
-                            .border(0.5.dp, VoidPalette.VoidBorder)
+                            .background(Color.Black, RoundedCornerShape(14.dp))
+                            .border(0.5.dp, VoidPalette.VoidBorder, RoundedCornerShape(14.dp))
                             .padding(horizontal = 4.dp, vertical = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                         verticalAlignment = Alignment.Bottom,
@@ -196,8 +184,8 @@ fun RadioPomodoroSheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(if (selected) accent.copy(alpha = 0.14f) else VoidPalette.VoidSurface)
-                            .border(1.dp, if (selected) accent else VoidPalette.VoidBorder)
+                            .background(if (selected) accent.copy(alpha = 0.14f) else VoidPalette.VoidSurface, RoundedCornerShape(14.dp))
+                            .border(1.dp, if (selected) accent else VoidPalette.VoidBorder, RoundedCornerShape(14.dp))
                             .clickable {
                                 radioManager.selectStation(station.id)
                                 onStatus("RADIO // [${station.number}] ${station.name}")
@@ -251,8 +239,8 @@ private fun PomodoroTabContent(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(VoidPalette.VoidSurface)
-                .border(1.dp, accent.copy(alpha = 0.55f))
+                .background(VoidPalette.VoidSurface, RoundedCornerShape(14.dp))
+                .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
                 .padding(vertical = 36.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -284,8 +272,8 @@ private fun PomodoroTabContent(
             Box(
                 modifier = Modifier
                     .size(48.dp)
-                    .background(VoidPalette.VoidSurface)
-                    .border(1.dp, VoidPalette.VoidBorder)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color(0xFF111219))
                     .clickable { radioManager.resetPomodoro() },
                 contentAlignment = Alignment.Center,
             ) {
@@ -294,8 +282,8 @@ private fun PomodoroTabContent(
             Box(
                 modifier = Modifier
                     .size(48.dp)
-                    .background(VoidPalette.VoidSurface)
-                    .border(1.dp, VoidPalette.VoidBorder)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color(0xFF111219))
                     .clickable { radioManager.skipPomodoroCycle() },
                 contentAlignment = Alignment.Center,
             ) {

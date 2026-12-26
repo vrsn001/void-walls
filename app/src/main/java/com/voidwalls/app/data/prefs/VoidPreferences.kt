@@ -125,6 +125,14 @@ class VoidPreferences(context: Context) {
     private val _sfxEnabled = MutableStateFlow(prefs.getBoolean(KEY_SFX, true))
     val sfxEnabled: StateFlow<Boolean> = _sfxEnabled.asStateFlow()
 
+    private val _hapticsEnabled = MutableStateFlow(prefs.getBoolean(KEY_HAPTICS, true))
+    val hapticsEnabled: StateFlow<Boolean> = _hapticsEnabled.asStateFlow()
+
+    fun setHapticsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_HAPTICS, enabled).apply()
+        _hapticsEnabled.value = enabled
+    }
+
     private val _gridCols = MutableStateFlow(prefs.getInt(KEY_GRID_COLS, 2).coerceIn(1, 3))
     val gridCols: StateFlow<Int> = _gridCols.asStateFlow()
 
@@ -213,6 +221,7 @@ class VoidPreferences(context: Context) {
         private const val KEY_THEME = "void_theme"
         private const val KEY_CRT = "void_crt_enabled"
         private const val KEY_SFX = "void_sfx_enabled"
+        private const val KEY_HAPTICS = "void_haptics_enabled"
         private const val KEY_GRID_COLS = "void_grid_cols"
         private const val KEY_POMO_CYCLES = "voidwalls_pomo_cycles"
         private const val KEY_LIVE_VIDEO_PATH = "voidwalls_live_video_path"

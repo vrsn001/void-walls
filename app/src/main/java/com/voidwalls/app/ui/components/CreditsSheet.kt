@@ -1,5 +1,7 @@
 package com.voidwalls.app.ui.components
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -51,24 +53,13 @@ fun CreditsSheet(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.94f))
+            .background(Color.Black)
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(VoidPalette.VoidSurface)
-                .border(0.5.dp, VoidPalette.VoidBorder)
-                .padding(12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("CREDITS // OPEN SOURCES", style = MaterialTheme.typography.labelMedium, color = accent)
-            Icon(Icons.Default.Close, "Close", tint = Color.White, modifier = Modifier.size(20.dp).clickable(onClick = onClose))
-        }
+        SheetHeader("Credits", "The open collections behind VOID//WALLS", onClose)
 
         Text(
             text = "VOID//WALLS curates work from these open collections. All rights stay with original artists & maintainers.",
@@ -81,8 +72,8 @@ fun CreditsSheet(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(VoidPalette.VoidSurface)
-                        .border(1.dp, VoidPalette.VoidBorder)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xFF111219))
                         .clickable {
                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/$repo")))
                         }

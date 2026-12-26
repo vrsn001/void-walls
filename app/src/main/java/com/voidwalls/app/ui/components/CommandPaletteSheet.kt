@@ -1,5 +1,7 @@
 package com.voidwalls.app.ui.components
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -109,7 +111,7 @@ fun CommandPaletteSheet(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.94f))
+            .background(Color.Black)
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(12.dp),
@@ -117,8 +119,8 @@ fun CommandPaletteSheet(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(VoidPalette.VoidSurface)
-                .border(1.dp, accent.copy(alpha = 0.65f))
+                .background(VoidPalette.VoidSurface, RoundedCornerShape(14.dp))
+                .border(1.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
                 .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -147,8 +149,8 @@ fun CommandPaletteSheet(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(VoidPalette.VoidSurface)
-                        .border(1.dp, VoidPalette.VoidBorder)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xFF111219))
                         .clickable(onClick = item.onExecute)
                         .padding(12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,

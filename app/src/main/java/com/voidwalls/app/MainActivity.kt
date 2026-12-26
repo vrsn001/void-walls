@@ -3,12 +3,14 @@ package com.voidwalls.app
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -19,12 +21,17 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.voidwalls.app.engine.Fx
 import com.voidwalls.app.ui.components.ColorwaySheet
 import com.voidwalls.app.ui.components.CommandPaletteSheet
+import com.voidwalls.app.ui.components.ControlCenterSheet
+import com.voidwalls.app.ui.components.LocalFeedback
 import com.voidwalls.app.ui.components.CreditsSheet
 import com.voidwalls.app.ui.components.CrtOverlay
 import com.voidwalls.app.ui.components.LightboxSheet
@@ -43,8 +50,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.BLACK),
-            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.BLACK),
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
 
         setContent {
@@ -52,6 +59,7 @@ class MainActivity : ComponentActivity() {
             val themeId by vm.themeId.collectAsStateWithLifecycle()
             val crtEnabled by vm.crtEnabled.collectAsStateWithLifecycle()
             val sfxEnabled by vm.sfxEnabled.collectAsStateWithLifecycle()
+            val hapticsEnabled by vm.hapticsEnabled.collectAsStateWithLifecycle()
             val gridCols by vm.gridCols.collectAsStateWithLifecycle()
             val favorites by vm.favorites.collectAsStateWithLifecycle()
             val uiState by vm.uiState.collectAsStateWithLifecycle()
@@ -64,6 +72,8 @@ class MainActivity : ComponentActivity() {
             val toastNotice by vm.toast.collectAsStateWithLifecycle()
 
             VoidWallsTheme(themeId = themeId) {
+              val feedback = remember(vm) { { fx: Fx -> vm.feedback(fx) } }
+              CompositionLocalProvider(LocalFeedback provides feedback) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     MainScreen(
                         uiState = uiState,
@@ -72,7 +82,6 @@ class MainActivity : ComponentActivity() {
                         collections = collections,
                         favorites = favorites,
                         gridCols = gridCols,
-                        sfxEnabled = sfxEnabled,
                         radioState = radioState,
                         pomoState = pomoState,
                         onSelectTab = vm::selectTab,
@@ -82,17 +91,15 @@ class MainActivity : ComponentActivity() {
                         onOpenWallpaper = vm::openLightbox,
                         onToggleFavorite = vm::toggleFavorite,
                         onRandom = vm::openRandom,
-                        onCycleCols = vm::cycleGridCols,
-                        onToggleSfx = vm::toggleSfx,
                         onOpenModal = vm::openModal,
                     )
 
                     AnimatedVisibility(
                         visible = uiState.lightboxWallpaper != null,
-                        enter = fadeIn(tween(220, easing = FastOutSlowInEasing)) +
-                            scaleIn(initialScale = 0.94f, animationSpec = tween(260, easing = FastOutSlowInEasing)),
+                        enter = fadeIn(tween(200, easing = FastOutSlowInEasing)) +
+                            scaleIn(initialScale = 0.9f, animationSpec = spring(dampingRatio = 0.82f, stiffness = 380f)),
                         exit = fadeOut(tween(180)) +
-                            scaleOut(targetScale = 0.95f, animationSpec = tween(180)),
+                            scaleOut(targetScale = 0.92f, animationSpec = tween(200, easing = FastOutSlowInEasing)),
                     ) {
                         uiState.lightboxWallpaper?.let { activeWallpaper ->
                             LightboxSheet(
@@ -128,15 +135,34 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
+                    // Modals close before the lightbox; both close before the app does.
+                    BackHandler(enabled = uiState.activeModal != ActiveModal.NONE) { vm.closeModal() }
+
                     AnimatedContent(
                         targetState = uiState.activeModal,
                         transitionSpec = {
-                            (fadeIn(tween(200)) + slideInVertically(tween(240, easing = FastOutSlowInEasing)) { it / 12 }) togetherWith
-                                (fadeOut(tween(150)) + slideOutVertically(tween(150)) { it / 12 })
+                            (fadeIn(tween(180)) + slideInVertically(spring(dampingRatio = 0.86f, stiffness = 420f)) { it / 4 }) togetherWith
+                                (fadeOut(tween(140)) + slideOutVertically(tween(200, easing = FastOutSlowInEasing)) { it / 5 })
                         },
                         label = "modalTransition",
                     ) { modal ->
                         when (modal) {
+                            ActiveModal.CONTROL_CENTER -> ControlCenterSheet(
+                                totalCount = allCatalog.size,
+                                favoritesCount = favorites.size,
+                                sfxEnabled = sfxEnabled,
+                                hapticsEnabled = hapticsEnabled,
+                                crtEnabled = crtEnabled,
+                                gridCols = gridCols,
+                                radioLive = radioState.isLive,
+                                onToggleSfx = vm::toggleSfx,
+                                onToggleHaptics = vm::toggleHaptics,
+                                onToggleCrt = vm::toggleCrt,
+                                onCycleCols = vm::cycleGridCols,
+                                onOpen = vm::openModal,
+                                onClose = vm::closeModal,
+                            )
+
                             ActiveModal.COMMAND_PALETTE -> CommandPaletteSheet(
                                 wallpapers = allCatalog,
                                 collections = collections,
@@ -252,6 +278,7 @@ class MainActivity : ComponentActivity() {
 
                     CrtOverlay(enabled = crtEnabled)
                 }
+              }
             }
         }
     }

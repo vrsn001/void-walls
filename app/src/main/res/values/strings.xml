@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">VOID//WALLS</string>
-    <string name="live_wallpaper_label">VOID//WALLS 60FPS Live Loop</string>
-    <string name="live_wallpaper_description">Hardware-accelerated 60FPS loop wallpaper powered by VOID//WALLS</string>
+    <string name="app_name">Void Walls</string>
+    <string name="live_wallpaper_label">Void Walls · Live</string>
+    <string name="live_wallpaper_description">Looping live wallpaper from Void Walls</string>
 </resources>

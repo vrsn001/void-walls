@@ -1,5 +1,7 @@
 package com.voidwalls.app.ui.components
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -59,25 +61,14 @@ fun StashSyncSheet(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.94f))
+            .background(Color.Black)
             .statusBarsPadding()
             .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(VoidPalette.VoidSurface)
-                .border(0.5.dp, VoidPalette.VoidBorder)
-                .padding(12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("PORTABLE STASH SYNC // $favoritesCount SAVED", style = MaterialTheme.typography.labelMedium, color = accent)
-            Icon(Icons.Default.Close, "Close", tint = Color.White, modifier = Modifier.size(20.dp).clickable(onClick = onClose))
-        }
+        SheetHeader("Stash backup", "$favoritesCount saved · works with voidwalls.vercel.app backups", onClose)
 
         Text(
             text = "100% compatible with voidwalls.vercel.app JSON backups & Base64 sync tokens.",
@@ -89,8 +80,8 @@ fun StashSyncSheet(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .background(accent.copy(alpha = 0.14f))
-                    .border(1.dp, accent)
+                    .background(accent.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
+                    .border(1.dp, accent, RoundedCornerShape(14.dp))
                     .clickable {
                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         cm.setPrimaryClip(ClipData.newPlainText("VOID//WALLS Stash", onExportBase64()))
@@ -105,8 +96,8 @@ fun StashSyncSheet(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .background(VoidPalette.VoidSurface)
-                    .border(1.dp, accent.copy(alpha = 0.6f))
+                    .background(VoidPalette.VoidSurface, RoundedCornerShape(14.dp))
+                    .border(1.dp, accent.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
                     .clickable {
                         val json = onExportJson()
                         val intent = Intent(Intent.ACTION_SEND).apply {
@@ -125,8 +116,8 @@ fun StashSyncSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(VoidPalette.VoidSurface)
-                .border(1.dp, VoidPalette.VoidBorder)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xFF111219))
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -135,8 +126,8 @@ fun StashSyncSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(110.dp)
-                    .background(VoidPalette.VoidBlack)
-                    .border(1.dp, VoidPalette.VoidBorder)
+                    .background(VoidPalette.VoidBlack, RoundedCornerShape(14.dp))
+                    .border(1.dp, VoidPalette.VoidBorder, RoundedCornerShape(14.dp))
                     .padding(10.dp),
             ) {
                 if (importInput.isEmpty()) {
@@ -173,8 +164,8 @@ fun StashSyncSheet(
 
                 Box(
                     modifier = Modifier
-                        .background(VoidPalette.VoidRose.copy(alpha = 0.16f))
-                        .border(1.dp, VoidPalette.VoidRose)
+                        .background(VoidPalette.VoidRose.copy(alpha = 0.16f), RoundedCornerShape(14.dp))
+                        .border(1.dp, VoidPalette.VoidRose, RoundedCornerShape(14.dp))
                         .clickable {
                             onClear()
                             feedback = "STASH CLEARED"

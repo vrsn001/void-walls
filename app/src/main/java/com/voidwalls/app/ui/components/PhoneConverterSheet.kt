@@ -167,8 +167,8 @@ fun PhoneConverterSheet(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(VoidPalette.VoidSurface)
-                .border(0.5.dp, VoidPalette.VoidBorder)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xFF111219))
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -176,7 +176,7 @@ fun PhoneConverterSheet(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.Smartphone, null, tint = accent, modifier = Modifier.size(18.dp))
                 Column {
-                    Text("PC -> PHONE CONVERTER", style = MaterialTheme.typography.labelMedium, color = Color.White)
+                    Text("PC → Phone", style = MaterialTheme.typography.headlineSmall.copy(fontSize = 20.sp), color = Color.White)
                     Text(
                         text = "${wallpaper.resolution ?: "DESKTOP"} -> ${exportW}×${exportH} (${preset.label})",
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
@@ -295,8 +295,8 @@ fun PhoneConverterSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(VoidPalette.VoidSurface)
-                .border(0.5.dp, VoidPalette.VoidBorder)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xFF111219))
                 .verticalScroll(rememberScrollState())
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(9.dp),
@@ -367,7 +367,7 @@ fun PhoneConverterSheet(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(shape)
-                                .background(accent.copy(alpha = 0.15f))
+                                .background(accent.copy(alpha = 0.15f), RoundedCornerShape(14.dp))
                                 .border(1.dp, accent.copy(alpha = 0.75f), shape)
                                 .clickable(enabled = fullBitmap != null && !isBusy) {
                                     showApplyTargets = false
@@ -406,7 +406,7 @@ fun PhoneConverterSheet(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Icon(Icons.Default.Wallpaper, null, tint = Color.Black, modifier = Modifier.size(16.dp))
-                        Text("SET ON PHONE", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold), color = Color.Black)
+                        Text("Set on phone", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold), color = Color.Black)
                     }
                 }
 
@@ -414,7 +414,7 @@ fun PhoneConverterSheet(
                     modifier = Modifier
                         .height(44.dp)
                         .clip(shape)
-                        .background(VoidPalette.VoidCard)
+                        .background(VoidPalette.VoidCard, RoundedCornerShape(14.dp))
                         .border(1.dp, accent.copy(alpha = 0.65f), shape)
                         .clickable(enabled = fullBitmap != null && !isBusy) {
                             fullBitmap?.let { src ->

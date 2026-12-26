@@ -1,5 +1,7 @@
 package com.voidwalls.app.ui.components
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,38 +48,27 @@ fun ColorwaySheet(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.94f))
+            .background(Color.Black)
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(VoidPalette.VoidSurface)
-                .border(0.5.dp, VoidPalette.VoidBorder)
-                .padding(12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("COLORWAY MATRIX // HARDWARE FX", style = MaterialTheme.typography.labelMedium, color = accent)
-            Icon(Icons.Default.Close, "Close", tint = Color.White, modifier = Modifier.size(20.dp).clickable(onClick = onClose))
-        }
+        SheetHeader("Colour theme", "Accent colour, sounds and screen effects", onClose)
 
         VoidColorways.all.forEach { theme ->
             val selected = theme.id == activeTheme
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(if (selected) theme.accent.copy(alpha = 0.14f) else VoidPalette.VoidSurface)
-                    .border(1.dp, if (selected) theme.accent else VoidPalette.VoidBorder)
+                    .background(if (selected) theme.accent.copy(alpha = 0.14f) else VoidPalette.VoidSurface, RoundedCornerShape(14.dp))
+                    .border(1.dp, if (selected) theme.accent else VoidPalette.VoidBorder, RoundedCornerShape(14.dp))
                     .clickable { onSelectTheme(theme.id) }
                     .padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Box(modifier = Modifier.size(28.dp).background(theme.accent).border(1.dp, Color.White.copy(alpha = 0.35f)))
+                Box(modifier = Modifier.size(28.dp).background(theme.accent, RoundedCornerShape(14.dp)).border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(14.dp)))
                 Column(modifier = Modifier.weight(1f)) {
                     Text("${theme.name} · ${theme.tag}", style = MaterialTheme.typography.labelMedium, color = Color.White)
                     Text("${theme.desc} (${theme.code})", style = MaterialTheme.typography.bodySmall, color = VoidPalette.VoidMuted)
@@ -89,8 +80,8 @@ fun ColorwaySheet(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(VoidPalette.VoidSurface)
-                .border(1.dp, VoidPalette.VoidBorder)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xFF111219))
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
@@ -109,8 +100,8 @@ fun ColorwaySheet(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(VoidPalette.VoidSurface)
-                .border(1.dp, VoidPalette.VoidBorder)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xFF111219))
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
