@@ -1,0 +1,490 @@
+package com.voidwalls.app.ui.viewmodel
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.voidwalls.app.VoidWallsApplication
+import com.voidwalls.app.data.model.ThemeId
+import com.voidwalls.app.data.model.Wallpaper
+import com.voidwalls.app.engine.OutputFormat
+import com.voidwalls.app.engine.SizePreset
+import com.voidwalls.app.engine.WallpaperTarget
+import com.voidwalls.app.ui.components.VoidToastNotice
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlin.random.Random
+
+enum class MainTab(val id: String, val label: String, val shortLabel: String) {
+    STATIC_4K("all", "EXPLORE", "4K UHD"),
+    LIVE_60FPS("live", "LIVE", "60FPS"),
+    MOBILE_9_16("mobile", "9:16", "AMOLED"),
+    THE_VAULTS("vaults", "VAULTS", "ARCHIVES"),
+    THE_STASH("saved", "STASH", "SAVED"),
+}
+
+data class CollectionSummary(
+    val name: String,
+    val count: Int,
+    val coverWallpaper: Wallpaper,
+)
+
+enum class ActiveModal {
+    NONE,
+    COMMAND_PALETTE,
+    RADIO_POMODORO,
+    COLORWAY,
+    STASH_SYNC,
+    CREDITS,
+    STUDIO_CRUSHER,
+    RICE_FORGE,
+    PHONE_CONVERTER,
+}
+
+data class VoidUiState(
+    val isLoading: Boolean = true,
+    val statusMsg: String = "BOOTING VAULTS",
+    val mainTab: MainTab = MainTab.STATIC_4K,
+    val selectedCollection: String? = null,
+    val quickTag: String? = null,
+    val query: String = "",
+    val lightboxWallpaper: Wallpaper? = null,
+    val activeModal: ActiveModal = ActiveModal.NONE,
+    val isBusyAction: Boolean = false,
+)
+
+@OptIn(FlowPreview::class)
+class VoidViewModel(application: Application) : AndroidViewModel(application) {
+    private val app = application as VoidWallsApplication
+    val prefs = app.preferences
+    val sound = app.soundEngine
+    val radio = app.radioManager
+    val applier = app.wallpaperApplier
+
+    private val _catalog = MutableStateFlow<List<Wallpaper>>(emptyList())
+    val catalog: StateFlow<List<Wallpaper>> = _catalog.asStateFlow()
+
+    private val _uiState = MutableStateFlow(VoidUiState())
+    val uiState: StateFlow<VoidUiState> = _uiState.asStateFlow()
+
+    private val _debouncedQuery = MutableStateFlow("")
+    private var toastJob: Job? = null
+
+    private val _toast = MutableStateFlow<VoidToastNotice?>(null)
+    val toast: StateFlow<VoidToastNotice?> = _toast.asStateFlow()
+
+    val favorites = prefs.favorites
+    val themeId = prefs.themeId
+    val crtEnabled = prefs.crtEnabled
+    val sfxEnabled = prefs.sfxEnabled
+    val gridCols = prefs.gridCols
+
+    val featuredWallpapers: StateFlow<List<Wallpaper>> = _catalog.map { all ->
+        if (all.isEmpty()) return@map emptyList()
+        val preferredCats = listOf("cyberpunk", "anime", "space", "cars", "japanese", "minimal")
+        val picks = preferredCats.mapNotNull { cat ->
+            all.firstOrNull { !it.isAnimated && it.category.equals(cat, ignoreCase = true) && (it.width ?: 0) >= 2560 }
+                ?: all.firstOrNull { !it.isAnimated && it.category.equals(cat, ignoreCase = true) }
+        }
+        if (picks.size >= 4) picks else all.filter { !it.isAnimated && (it.width ?: 0) >= 3840 }.take(6)
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val filteredWallpapers: StateFlow<List<Wallpaper>> = combine(
+        _catalog,
+        _uiState.map { Triple(it.mainTab, it.selectedCollection, it.quickTag) },
+        _debouncedQuery.debounce(110),
+        favorites,
+    ) { all, (mainTab, selectedCollection, quickTag), debouncedQ, favs ->
+        val tabFiltered = when (mainTab) {
+            MainTab.LIVE_60FPS -> all.filter { it.isAnimated }
+            MainTab.MOBILE_9_16 -> all.filter { it.isVertical }
+            MainTab.THE_STASH -> all.filter { favs.contains(it.id) }
+            MainTab.STATIC_4K, MainTab.THE_VAULTS -> all.filter { !it.isAnimated }
+        }
+        val colFiltered = if (selectedCollection != null) {
+            tabFiltered.filter { it.categoryLabel == selectedCollection }
+        } else {
+            tabFiltered
+        }
+        val tagFiltered = when (val tag = quickTag?.lowercase()) {
+            null -> colFiltered
+            "4k" -> colFiltered.filter { (it.width ?: 0) >= 3800 || it.resolutionBadge == "4K UHD" }
+            "amoled" -> colFiltered.filter {
+                it.category.contains("purple", true) ||
+                    it.category.contains("vertical", true) ||
+                    it.category.contains("monochrome", true) ||
+                    it.tags.any { t -> t.equals("amoled", true) }
+            }
+            else -> colFiltered.filter { w ->
+                w.category.equals(tag, ignoreCase = true) ||
+                    w.categoryLabel.lowercase().contains(tag) ||
+                    w.tags.any { it.equals(tag, ignoreCase = true) }
+            }
+        }
+        val q = debouncedQ.trim().lowercase()
+        val finalList = if (q.isEmpty()) {
+            tagFiltered
+        } else {
+            tagFiltered.filter { w ->
+                w.title.lowercase().contains(q) ||
+                    w.category.lowercase().contains(q) ||
+                    w.categoryLabel.lowercase().contains(q) ||
+                    w.format.lowercase().contains(q) ||
+                    w.tags.any { it.lowercase().contains(q) }
+            }
+        }
+        if (mainTab == MainTab.STATIC_4K && selectedCollection == null && quickTag == null && q.isEmpty()) {
+            val priorityCats = setOf("cyberpunk", "anime", "japanese", "cars", "space", "awesome", "minimal")
+            val top = finalList.filter { priorityCats.contains(it.category.lowercase()) && (it.width ?: 0) >= 2560 }
+            val rest = finalList.filterNot { priorityCats.contains(it.category.lowercase()) && (it.width ?: 0) >= 2560 }
+            top + rest
+        } else {
+            finalList
+        }
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val collections: StateFlow<List<CollectionSummary>> = combine(
+        _catalog,
+        _uiState.map { it.mainTab },
+        favorites,
+    ) { all, mainTab, favs ->
+        val source = when (mainTab) {
+            MainTab.LIVE_60FPS -> all.filter { it.isAnimated }
+            MainTab.MOBILE_9_16 -> all.filter { it.isVertical }
+            MainTab.THE_STASH -> all.filter { favs.contains(it.id) }
+            else -> all.filter { !it.isAnimated }
+        }
+        val grouped = source.groupBy { it.categoryLabel }
+        val ordered = COLLECTION_ORDER.filter { grouped.containsKey(it) }
+        val rest = grouped.keys.filter { !COLLECTION_ORDER.contains(it) }
+            .sortedByDescending { grouped[it]?.size ?: 0 }
+        (ordered + rest).mapNotNull { label ->
+            val items = grouped[label] ?: return@mapNotNull null
+            CollectionSummary(label, items.size, items.first())
+        }
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    init {
+        loadCatalog()
+    }
+
+    private fun loadCatalog() {
+        viewModelScope.launch {
+            runCatching {
+                val initial = app.repository.loadInitialCatalog()
+                _catalog.value = initial
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        statusMsg = "ONLINE // ${"%,d".format(initial.size)} ASSETS",
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(isLoading = false, statusMsg = "LOAD ERR: ${err.message}")
+                }
+            }
+
+            app.repository.syncRemoteCatalog().onSuccess { remote ->
+                if (remote.size != _catalog.value.size) {
+                    _catalog.value = remote
+                    setStatus("OTA SYNC // ${"%,d".format(remote.size)} ASSETS")
+                }
+            }
+        }
+    }
+
+    fun selectTab(tab: MainTab) {
+        sound.playSwitch()
+        _uiState.update {
+            it.copy(
+                mainTab = tab,
+                selectedCollection = null,
+                quickTag = null,
+                statusMsg = "VIEW // ${tab.label}",
+            )
+        }
+    }
+
+    fun selectCollection(label: String?) {
+        sound.playSwitch()
+        _uiState.update {
+            it.copy(
+                mainTab = if (it.mainTab == MainTab.THE_VAULTS && label != null) MainTab.STATIC_4K else it.mainTab,
+                selectedCollection = label,
+                quickTag = null,
+                statusMsg = label?.let { c -> "VAULT // ${c.uppercase()}" } ?: "ALL VAULTS",
+            )
+        }
+    }
+
+    fun selectQuickTag(tag: String?) {
+        sound.playSwitch()
+        _uiState.update {
+            val next = if (it.quickTag == tag) null else tag
+            it.copy(
+                quickTag = next,
+                statusMsg = next?.let { t -> "FILTER // ${t.uppercase()}" } ?: "ONLINE // ${"%,d".format(_catalog.value.size)} ASSETS",
+            )
+        }
+    }
+
+    fun setQuery(q: String) {
+        _debouncedQuery.value = q
+        _uiState.update { it.copy(query = q) }
+    }
+
+    fun resetFilters() {
+        sound.playSwitch()
+        _debouncedQuery.value = ""
+        _uiState.update {
+            it.copy(
+                mainTab = MainTab.STATIC_4K,
+                selectedCollection = null,
+                quickTag = null,
+                query = "",
+                statusMsg = "ONLINE // ${"%,d".format(_catalog.value.size)} ASSETS",
+            )
+        }
+    }
+
+    fun openLightbox(w: Wallpaper) {
+        sound.playSwitch()
+        _uiState.update { it.copy(lightboxWallpaper = w) }
+    }
+
+    fun setLightboxWallpaper(w: Wallpaper) {
+        _uiState.update { it.copy(lightboxWallpaper = w) }
+    }
+
+    fun closeLightbox() {
+        sound.playSwitch()
+        _uiState.update { it.copy(lightboxWallpaper = null, activeModal = ActiveModal.NONE) }
+    }
+
+    fun openRandom() {
+        val list = filteredWallpapers.value.ifEmpty { _catalog.value }
+        if (list.isEmpty()) return
+        sound.playShuffle()
+        val picked = list[Random.nextInt(list.size)]
+        _uiState.update {
+            it.copy(
+                lightboxWallpaper = picked,
+                statusMsg = "SHUFFLE // ${picked.title.uppercase()}",
+            )
+        }
+    }
+
+    fun toggleFavorite(w: Wallpaper) {
+        val saved = prefs.toggleFavorite(w.id)
+        sound.playStash(saved)
+        val msg = "${if (saved) "STASHED" else "REMOVED"} // ${w.title}"
+        setStatus(msg)
+    }
+
+    fun openModal(modal: ActiveModal) {
+        sound.playSwitch()
+        _uiState.update { it.copy(activeModal = modal) }
+    }
+
+    fun closeModal() {
+        sound.playSwitch()
+        _uiState.update { it.copy(activeModal = ActiveModal.NONE) }
+    }
+
+    fun setTheme(id: ThemeId) {
+        sound.playCommand()
+        prefs.setTheme(id)
+        setStatus("THEME // ${id.name}")
+    }
+
+    fun toggleCrt() {
+        sound.playSwitch()
+        val next = !crtEnabled.value
+        prefs.setCrtEnabled(next)
+        setStatus("CRT FX // ${if (next) "ON" else "OFF"}")
+    }
+
+    fun toggleSfx() {
+        val next = !sfxEnabled.value
+        prefs.setSfxEnabled(next)
+        if (next) sound.playSwitch()
+        setStatus("SFX // ${if (next) "ON" else "MUTED"}")
+    }
+
+    fun cycleGridCols() {
+        sound.playSwitch()
+        val next = when (gridCols.value) {
+            1 -> 2
+            2 -> 3
+            else -> 1
+        }
+        prefs.setGridCols(next)
+        setStatus("GRID // ${next}-COL")
+    }
+
+    fun applyStaticWallpaper(w: Wallpaper, target: WallpaperTarget) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isBusyAction = true) }
+            val result = runCatching {
+                val bmp = applier.fetchBitmap(w)
+                applier.applyStaticWallpaper(bmp, target).getOrThrow()
+                bmp.recycle()
+            }
+            _uiState.update { it.copy(isBusyAction = false) }
+            if (result.isSuccess) {
+                sound.playDownload()
+                setStatus("APPLIED // ${target.label}")
+            } else {
+                setStatus("APPLY FAILED: ${result.exceptionOrNull()?.message}", isError = true)
+            }
+        }
+    }
+
+    fun applyCrushedBitmap(bitmap: Bitmap, title: String, target: WallpaperTarget) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isBusyAction = true) }
+            val res = applier.applyStaticWallpaper(bitmap, target)
+            _uiState.update { it.copy(isBusyAction = false) }
+            if (res.isSuccess) {
+                sound.playDownload()
+                setStatus("AMOLED APPLIED // ${target.label}")
+            } else {
+                setStatus("APPLY FAILED: ${res.exceptionOrNull()?.message}", isError = true)
+            }
+        }
+    }
+
+    fun saveCrushedBitmap(bitmap: Bitmap, title: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isBusyAction = true) }
+            val res = applier.saveBitmapToGallery(bitmap, "${title}_AMOLED", OutputFormat.PNG, SizePreset.ORIGINAL)
+            _uiState.update { it.copy(isBusyAction = false) }
+            res.fold(
+                onSuccess = { name ->
+                    sound.playDownload()
+                    setStatus("SAVED // $name")
+                },
+                onFailure = { err -> setStatus("EXPORT FAILED: ${err.message}", isError = true) },
+            )
+        }
+    }
+
+    fun applyConvertedBitmap(bitmap: Bitmap, title: String, target: WallpaperTarget) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isBusyAction = true) }
+            val res = applier.applyStaticWallpaper(bitmap, target)
+            _uiState.update { it.copy(isBusyAction = false) }
+            if (res.isSuccess) {
+                sound.playDownload()
+                setStatus("9:16 APPLIED // ${target.label}")
+            } else {
+                setStatus("APPLY FAILED: ${res.exceptionOrNull()?.message}", isError = true)
+            }
+        }
+    }
+
+    fun saveConvertedBitmap(bitmap: Bitmap, title: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isBusyAction = true) }
+            val res = applier.saveBitmapToGallery(bitmap, "${title}_PHONE_9x16", OutputFormat.PNG, SizePreset.ORIGINAL)
+            _uiState.update { it.copy(isBusyAction = false) }
+            res.fold(
+                onSuccess = { name ->
+                    sound.playDownload()
+                    setStatus("SAVED 9:16 // $name")
+                },
+                onFailure = { err -> setStatus("EXPORT FAILED: ${err.message}", isError = true) },
+            )
+        }
+    }
+
+    fun downloadWallpaper(w: Wallpaper, format: OutputFormat, preset: SizePreset) {
+        viewModelScope.launch {
+            sound.playDownload()
+            _uiState.update { it.copy(isBusyAction = true) }
+            val res = applier.saveWallpaperToGallery(w, format, preset)
+            _uiState.update { it.copy(isBusyAction = false) }
+            res.fold(
+                onSuccess = { name ->
+                    sound.playDownload()
+                    setStatus("SAVED // $name")
+                },
+                onFailure = { err -> setStatus("SAVE FAILED: ${err.message}", isError = true) },
+            )
+        }
+    }
+
+    fun shareWallpaper(w: Wallpaper, onUriReady: (Uri) -> Unit) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isBusyAction = true) }
+            val res = applier.prepareShareUri(w)
+            _uiState.update { it.copy(isBusyAction = false) }
+            res.fold(
+                onSuccess = { uri -> onUriReady(uri) },
+                onFailure = { err -> setStatus("SHARE FAILED: ${err.message}", isError = true) },
+            )
+        }
+    }
+
+    fun applyLiveVideoWallpaper(w: Wallpaper) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isBusyAction = true) }
+            val res = applier.stageLiveVideoAndLaunchChooser(w)
+            _uiState.update { it.copy(isBusyAction = false) }
+            if (res.isSuccess) {
+                setStatus("SELECT SET WALLPAPER IN CHOOSER")
+            } else {
+                setStatus("LIVE LOOP FAILED: ${res.exceptionOrNull()?.message}", isError = true)
+            }
+        }
+    }
+
+    fun setStatus(msg: String, isError: Boolean = false) {
+        _uiState.update { it.copy(statusMsg = msg) }
+        toastJob?.cancel()
+        _toast.value = VoidToastNotice(System.currentTimeMillis(), msg, isError)
+        toastJob = viewModelScope.launch {
+            delay(2400L)
+            _toast.value = null
+        }
+    }
+
+    fun dismissToast() {
+        toastJob?.cancel()
+        _toast.value = null
+    }
+
+    override fun onCleared() {
+        radio.release()
+        super.onCleared()
+    }
+
+    companion object {
+        private val COLLECTION_ORDER = listOf(
+            "Awesome Curated Web Gallery",
+            "Minimalist Collection",
+            "Others",
+            "Anime",
+            "Linux Desktop Workstations",
+            "Nord",
+            "Flowers",
+            "Unsorted",
+            "Gruvbox",
+        )
+    }
+}
