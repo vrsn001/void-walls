@@ -1,0 +1,111 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("/fonts/plus_jakarta_sans.ttf") format("truetype");
+  font-weight: 400 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/jetbrains_mono.ttf") format("truetype");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@theme inline {
+  --color-background: #000000;
+  --color-foreground: #f8fafc;
+  --color-surface: #0a0a0f;
+  --color-surface-hover: #111118;
+  --color-border: rgba(255, 255, 255, 0.09);
+  --color-border-hover: rgba(255, 255, 255, 0.22);
+  --color-cyan: var(--accent, #00f0ff);
+  --color-cyan-dim: var(--accent-dim, rgba(0, 240, 255, 0.15));
+  --color-amber: #fbbf24;
+  --color-green: #4ade80;
+  --color-muted: #7b8499;
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+:root {
+  --accent: #00f0ff;
+  --accent-dim: rgba(0, 240, 255, 0.15);
+  --accent-glow: rgba(0, 240, 255, 0.45);
+}
+
+html, body, #root {
+  height: 100%;
+  background: #000000;
+  color: #f8fafc;
+  overflow: hidden;
+  font-family: var(--font-sans);
+}
+
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--accent-dim, rgba(0, 240, 255, 0.25));
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--accent, #00f0ff);
+}
+
+.status-cursor::after {
+  content: '█';
+  animation: blink 1s step-end infinite;
+  color: var(--accent, #00f0ff);
+  margin-left: 4px;
+}
+@keyframes blink {
+  50% { opacity: 0; }
+}
+
+.wall-card {
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease, box-shadow 0.22s ease;
+}
+.wall-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--accent-glow, rgba(0, 240, 255, 0.45));
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65), 0 0 22px var(--accent-dim, rgba(0, 240, 255, 0.15));
+}
+
+.card-media {
+  transition: transform 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.wall-card:hover .card-media {
+  transform: scale(1.045);
+}
+
+.lightbox-overlay {
+  animation: fadeIn 0.18s ease both;
+}
+.lightbox-panel {
+  animation: zoomIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes zoomIn {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

@@ -8,7 +8,7 @@ const REPO_ROOT = path.resolve(__dirname, '..');
 const THUMBNAILS_DIR = path.join(REPO_ROOT, 'thumbnails');
 
 const IMAGE_EXTENSIONS = new Set(['jpg', 'jpeg', 'png', 'webp']);
-const IGNORED_NAMES = new Set(['.git', '.github', 'docs', 'scripts', 'node_modules', 'frontend', 'thumbnails', '.agents', 'assets']);
+const IGNORED_NAMES = new Set(['.git', '.github', 'docs', 'scripts', 'node_modules', 'frontend', 'thumbnails', '.agents', 'assets', 'app', 'android', 'windows', '.impeccable']);
 
 async function generateThumbnails() {
   console.log('--- VOID//WALLS THUMBNAIL GENERATOR (OPTION B) ---');

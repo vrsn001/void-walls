@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "plus jakarta sans",
+        "createdAt": "2026-12-27T10:17:55.411Z",
+        "reason": "Matches existing app/src/app/layout.tsx brand font pairing"
+      }
+    ]
+  }
+}
