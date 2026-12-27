@@ -34,7 +34,22 @@
 
 **VOID//WALLS** is an underground, non-AI-slop, hyper-optimized, razor-sharp cyber-brutalist wallpaper workstation, audio engine, and Linux ricing laboratory. Built with pure spite for modern corporate web bloat, engineered for power users, terminal ricing fiends (`r/unixporn`), OLED phone warriors, and desk cockpit perfectionists.
 
-🌐 **Live Production Node:** [https://voidwalls.vercel.app](https://voidwalls.vercel.app) *(Mirrored at [https://void-walls.vercel.app](https://void-walls.vercel.app))*
+- 🌐 **Multi-Platform Gateway (Sister Repo):** [https://void-walls-landing.vercel.app](https://void-walls-landing.vercel.app) ([`vrsn001/void-walls-landing`](https://github.com/vrsn001/void-walls-landing))
+- 🖥️ **Live Web Workstation:** [https://voidwalls.vercel.app](https://voidwalls.vercel.app) *(Mirrored at [https://void-walls.vercel.app](https://void-walls.vercel.app))*
+- 📦 **Windows `.exe` & Android `.apk` Releases:** [GitHub Releases](https://github.com/vrsn001/void-walls/releases/latest)
+
+---
+
+## 🧩 MULTI-PLATFORM ECOSYSTEM (WEB · WINDOWS · ANDROID)
+
+This monorepo powers all three native client surfaces over the same `3,245+` wallpaper catalog, paired with a dedicated sister landing site:
+
+| Surface | Location | Stack & Highlights |
+| :--- | :--- | :--- |
+| **Landing Gateway** | [`vrsn001/void-walls-landing`](https://github.com/vrsn001/void-walls-landing) | Static Vite + React gateway at [void-walls-landing.vercel.app](https://void-walls-landing.vercel.app) routing visitors across Web, Windows `.exe`, and Android `.apk` via GitHub Releases API |
+| **Web App** | [`app/`](./app) | Next.js 16 App Router catalog at [voidwalls.vercel.app](https://voidwalls.vercel.app) with virtual grid, 10-station Web Audio radio, Unix Rice Forge, AMOLED Black Crusher, and Pomodoro HUD |
+| **Windows Desktop** | [`windows/`](./windows) | Native **Rust + Tauri 2** app (`.exe` installer & portable builds) with Win32 `SystemParametersInfoW` wallpaper application (`Fill` / `Fit` / `Span` / `Center`), tray integration, and global `Ctrl+Alt+W` shortcut; CI via [`.github/workflows/build-windows.yml`](./.github/workflows/build-windows.yml) |
+| **Android Native** | [`android/`](./android) | Native **Kotlin + Jetpack Compose** app (`.apk`) with Coil 3, Media3, OLED Black Crusher, Desktop-to-Phone cropper, Procedural Synth, `VoidLiveWallpaperService`, and `VoidRadioService` |
 
 ---
 
@@ -393,21 +408,45 @@ Privacy is not a feature; it's our foundational principle:
 
 ## 🚀 LOCAL SETUP & RIG DEPLOYMENT
 
-### Run the App Locally in 30 Seconds
+### 1. Web App (`app/`)
 
 ```bash
-# 1. Clone the master repository
 git clone https://github.com/vrsn001/void-walls.git
 cd void-walls/app
-
-# 2. Install lean dependencies
 npm install
-
-# 3. Launch Turbopack development server
 npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000) in your browser.
+
+### 2. Windows Desktop App (`windows/` — Rust + Tauri 2)
+
+Requires **Node.js**, **Rust (`rustc` / `cargo`)**, **MSVC Build Tools**, and **WebView2** on Windows:
+
+```bash
+cd windows
+npm install
+npm run tauri dev     # Live desktop development window
+npm run tauri build   # Produces NSIS installer (*setup.exe) + portable bundle
+```
+
+- Automated CI builds run via [`.github/workflows/build-windows.yml`](./.github/workflows/build-windows.yml).
+- Prebuilt `.exe` binaries are published under [GitHub Releases](https://github.com/vrsn001/void-walls/releases/latest).
+
+### 3. Android App (`android/` — Kotlin + Jetpack Compose)
+
+Open `android/` in **Android Studio**, or build from the command line:
+
+```bash
+cd android
+./gradlew testDebugUnitTest assembleDebug --no-daemon
+```
+
+- Prebuilt `.apk` releases are published under [GitHub Releases](https://github.com/vrsn001/void-walls/releases/latest).
+
+### 4. Sister Landing Website (`vrsn001/void-walls-landing`)
+
+See [github.com/vrsn001/void-walls-landing](https://github.com/vrsn001/void-walls-landing) (live at [https://void-walls-landing.vercel.app](https://void-walls-landing.vercel.app)).
 
 ---
 
