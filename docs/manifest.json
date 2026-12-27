@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-26T07:46:18.831Z",
+  "generatedAt": "2026-12-27T11:16:25.003Z",
   "categories": [
     {
       "slug": "abstract",
@@ -378,12 +378,6 @@
       "label": "Weirdcore",
       "count": 3,
       "cover": "weirdcore/a_cat_looking_at_the_camera.png"
-    },
-    {
-      "slug": "windows",
-      "label": "Windows",
-      "count": 9,
-      "cover": "windows/2_5465217864069812751.jpg"
     }
   ],
   "files": [
@@ -26868,105 +26862,6 @@
       "type": "image",
       "bytes": 486165,
       "alt": "a red and blue image of a woman's face",
-      "width": 1920,
-      "height": 1080
-    },
-    {
-      "category": "windows",
-      "name": "2_5465217864069812751.jpg",
-      "path": "windows/2_5465217864069812751.jpg",
-      "ext": "jpg",
-      "type": "image",
-      "bytes": 601320,
-      "alt": "2 5465217864069812751",
-      "width": 2560,
-      "height": 1600
-    },
-    {
-      "category": "windows",
-      "name": "3840x2400.jpg",
-      "path": "windows/3840x2400.jpg",
-      "ext": "jpg",
-      "type": "image",
-      "bytes": 1383556,
-      "alt": "3840x2400",
-      "width": 3840,
-      "height": 2400
-    },
-    {
-      "category": "windows",
-      "name": "img_3762.jpg",
-      "path": "windows/img_3762.jpg",
-      "ext": "jpg",
-      "type": "image",
-      "bytes": 615733,
-      "alt": "img 3762",
-      "width": 3840,
-      "height": 2400
-    },
-    {
-      "category": "windows",
-      "name": "k1yjshy.00_00_00_00.still001.png",
-      "path": "windows/k1yjshy.00_00_00_00.still001.png",
-      "ext": "png",
-      "type": "image",
-      "bytes": 183090,
-      "alt": "k1yjshy.00 00 00 00.still001",
-      "width": 3840,
-      "height": 2160
-    },
-    {
-      "category": "windows",
-      "name": "mashiro_kanon_win11.png",
-      "path": "windows/mashiro_kanon_win11.png",
-      "ext": "png",
-      "type": "image",
-      "bytes": 1919011,
-      "alt": "mashiro kanon win11",
-      "width": 2560,
-      "height": 1600
-    },
-    {
-      "category": "windows",
-      "name": "win10linux.png",
-      "path": "windows/win10linux.png",
-      "ext": "png",
-      "type": "image",
-      "bytes": 53391,
-      "alt": "win10linux",
-      "width": 1920,
-      "height": 993
-    },
-    {
-      "category": "windows",
-      "name": "win11.png",
-      "path": "windows/win11.png",
-      "ext": "png",
-      "type": "image",
-      "bytes": 333958,
-      "alt": "win11",
-      "width": 2560,
-      "height": 1440
-    },
-    {
-      "category": "windows",
-      "name": "windows_clean.png",
-      "path": "windows/windows_clean.png",
-      "ext": "png",
-      "type": "image",
-      "bytes": 80741,
-      "alt": "windows clean",
-      "width": 1920,
-      "height": 1200
-    },
-    {
-      "category": "windows",
-      "name": "wp9110462-linus-torvalds-wallpapers.png",
-      "path": "windows/wp9110462-linus-torvalds-wallpapers.png",
-      "ext": "png",
-      "type": "image",
-      "bytes": 270421,
-      "alt": "wp9110462-linus-torvalds-wallpapers",
       "width": 1920,
       "height": 1080
     }
