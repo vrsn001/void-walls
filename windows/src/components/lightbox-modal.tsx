@@ -5,6 +5,8 @@ import {
   Heart,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
+  ChevronUp,
   Monitor,
   Palette,
   Sliders,
@@ -15,7 +17,13 @@ import {
 } from 'lucide-react';
 import type { DesktopWallpaperStyle, Wallpaper } from '../lib/types';
 import { getFullUrl } from '../lib/cdn';
-import { canConvert, sizeOptions, type OutputFormat, type SizeOption } from '../lib/download';
+import {
+  canConvert,
+  sizeOptions,
+  type DownloadProgress,
+  type OutputFormat,
+  type SizeOption,
+} from '../lib/download';
 import { sound } from '../lib/sound';
 import { PaletteModal } from './palette-modal';
 import { StudioModal } from './studio-modal';
@@ -32,6 +40,7 @@ interface LightboxModalProps {
   onSetDesktop: (w: Wallpaper, style: DesktopWallpaperStyle) => Promise<void>;
   onDownload: (w: Wallpaper, format: OutputFormat, size: SizeOption | null) => Promise<void>;
   onStatus: (msg: string) => void;
+  transferProgress?: DownloadProgress | null;
 }
 
 const DESKTOP_STYLES: { id: DesktopWallpaperStyle; label: string }[] = [
@@ -62,10 +71,12 @@ export function LightboxModal({
   onSetDesktop,
   onDownload,
   onStatus,
+  transferProgress,
 }: LightboxModalProps) {
   const [desktopStyle, setDesktopStyle] = useState<DesktopWallpaperStyle>('fill');
   const [format, setFormat] = useState<OutputFormat>('original');
   const [sizeIdx, setSizeIdx] = useState(0);
+  const [drawerOpen, setDrawerOpen] = useState(true);
   const [applying, setApplying] = useState(false);
   const [appliedOk, setAppliedOk] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -196,102 +207,156 @@ export function LightboxModal({
         )}
       </div>
 
-      {/* Bottom Desktop Controls */}
+      {/* Collapsible LDSG Bottom Control Sheet */}
       <div
-        className="border-t border-border bg-[#07070b] px-5 py-3.5 shrink-0 space-y-3"
+        className="border-t border-border bg-[#07070b] px-5 pt-2 pb-3.5 shrink-0 space-y-3 rounded-t-xl shadow-[0_-12px_36px_rgba(0,0,0,0.65)]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          {/* Desktop Fit Style + Studio Tools */}
-          <div className="flex flex-wrap items-center gap-2">
-            {!wallpaper.isVideo && (
+        <button
+          type="button"
+          onClick={() => {
+            sound.playSwitch();
+            setDrawerOpen((v) => !v);
+          }}
+          className="w-full flex items-center justify-between py-1 text-[10px] font-mono text-zinc-400 hover:text-cyan cursor-pointer"
+        >
+          <span className="flex items-center gap-2">
+            <span className="inline-block h-1 w-8 rounded-full bg-white/25" />
+            <span>STUDIO &amp; EXPORT SHEET</span>
+          </span>
+          <span className="flex items-center gap-1">
+            {drawerOpen ? (
               <>
-                <span className="text-[10px] font-mono text-zinc-500 mr-1">FIT:</span>
-                {DESKTOP_STYLES.map((s) => (
-                  <button
-                    key={s.id}
-                    onClick={() => {
-                      sound.playSwitch();
-                      setDesktopStyle(s.id);
-                    }}
-                    className={`px-2.5 py-1 text-[10px] font-mono font-bold border cursor-pointer transition-colors ${
-                      desktopStyle === s.id
-                        ? 'border-cyan bg-cyan/15 text-cyan'
-                        : 'border-white/10 text-zinc-400 hover:text-white'
-                    }`}
-                  >
-                    {s.label}
-                  </button>
-                ))}
-                <button
-                  onClick={() => {
-                    sound.playSwitch();
-                    setStudioOpen(true);
-                  }}
-                  className="ml-2 flex items-center gap-1.5 px-3 py-1 border border-cyan/40 text-[10px] font-mono font-bold text-white hover:border-cyan hover:text-cyan cursor-pointer"
-                >
-                  <Sliders className="h-3 w-3 text-cyan" /> BLACK CRUSHER
-                </button>
-                <button
-                  onClick={() => {
-                    sound.playSwitch();
-                    setPaletteOpen(true);
-                  }}
-                  className="flex items-center gap-1.5 px-3 py-1 border border-cyan/40 text-[10px] font-mono font-bold text-white hover:border-cyan hover:text-cyan cursor-pointer"
-                >
-                  <Palette className="h-3 w-3 text-cyan" /> RICE FORGE
-                </button>
+                COLLAPSE <ChevronDown className="h-3.5 w-3.5" />
+              </>
+            ) : (
+              <>
+                EXPAND TOOLS <ChevronUp className="h-3.5 w-3.5" />
               </>
             )}
-            {wallpaper.isVideo && (
-              <span className="flex items-center gap-1.5 text-[11px] font-mono text-amber">
-                <Film className="h-3.5 w-3.5" /> 60FPS VIDEO LOOP — SAVE TO MOVIES/PICTURES
-              </span>
-            )}
-          </div>
+          </span>
+        </button>
 
-          {/* Export Format / Size */}
-          {canConvert(wallpaper) && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              {FORMATS.map((f) => (
-                <button
-                  key={f.id}
-                  onClick={() => {
-                    sound.playSwitch();
-                    setFormat(f.id);
-                  }}
-                  className={`px-2.5 py-1 text-[10px] font-mono font-bold border cursor-pointer ${
-                    format === f.id
-                      ? 'border-cyan bg-cyan/15 text-cyan'
-                      : 'border-white/10 text-zinc-400 hover:text-white'
-                  }`}
-                >
-                  {f.label}
-                </button>
-              ))}
-              {sizes.length > 1 && (
-                <div className="flex items-center gap-1.5 ml-2">
-                  {sizes.map((s, i) => (
+        {drawerOpen && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {/* Desktop Fit Style + Studio Tools */}
+            <div className="flex flex-wrap items-center gap-2">
+              {!wallpaper.isVideo && (
+                <>
+                  <span className="text-[10px] font-mono text-zinc-500 mr-1">FIT:</span>
+                  {DESKTOP_STYLES.map((s) => (
                     <button
                       key={s.id}
                       onClick={() => {
                         sound.playSwitch();
-                        setSizeIdx(i);
+                        setDesktopStyle(s.id);
                       }}
-                      className={`px-2.5 py-1 text-[10px] font-mono font-bold border cursor-pointer ${
-                        sizeIdx === i
+                      className={`px-2.5 py-1 text-[10px] font-mono font-bold border cursor-pointer transition-colors ${
+                        desktopStyle === s.id
                           ? 'border-cyan bg-cyan/15 text-cyan'
                           : 'border-white/10 text-zinc-400 hover:text-white'
                       }`}
                     >
-                      {s.label.toUpperCase()}
+                      {s.label}
                     </button>
                   ))}
-                </div>
+                  <button
+                    onClick={() => {
+                      sound.playSwitch();
+                      setStudioOpen(true);
+                    }}
+                    className="ml-2 flex items-center gap-1.5 px-3 py-1 border border-cyan/40 text-[10px] font-mono font-bold text-white hover:border-cyan hover:text-cyan cursor-pointer"
+                  >
+                    <Sliders className="h-3 w-3 text-cyan" /> BLACK CRUSHER
+                  </button>
+                  <button
+                    onClick={() => {
+                      sound.playSwitch();
+                      setPaletteOpen(true);
+                    }}
+                    className="flex items-center gap-1.5 px-3 py-1 border border-cyan/40 text-[10px] font-mono font-bold text-white hover:border-cyan hover:text-cyan cursor-pointer"
+                  >
+                    <Palette className="h-3 w-3 text-cyan" /> RICE FORGE
+                  </button>
+                </>
+              )}
+              {wallpaper.isVideo && (
+                <span className="flex items-center gap-1.5 text-[11px] font-mono text-amber">
+                  <Film className="h-3.5 w-3.5" /> 60FPS VIDEO LOOP — SAVE TO MOVIES/PICTURES
+                </span>
               )}
             </div>
-          )}
-        </div>
+
+            {/* Export Format / Size */}
+            {canConvert(wallpaper) && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {FORMATS.map((f) => (
+                  <button
+                    key={f.id}
+                    onClick={() => {
+                      sound.playSwitch();
+                      setFormat(f.id);
+                    }}
+                    className={`px-2.5 py-1 text-[10px] font-mono font-bold border cursor-pointer ${
+                      format === f.id
+                        ? 'border-cyan bg-cyan/15 text-cyan'
+                        : 'border-white/10 text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+                {sizes.length > 1 && (
+                  <div className="flex items-center gap-1.5 ml-2">
+                    {sizes.map((s, i) => (
+                      <button
+                        key={s.id}
+                        onClick={() => {
+                          sound.playSwitch();
+                          setSizeIdx(i);
+                        }}
+                        className={`px-2.5 py-1 text-[10px] font-mono font-bold border cursor-pointer ${
+                          sizeIdx === i
+                            ? 'border-cyan bg-cyan/15 text-cyan'
+                            : 'border-white/10 text-zinc-400 hover:text-white'
+                        }`}
+                      >
+                        {s.label.toUpperCase()}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {(applying || saving) && (
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-[10px] font-mono text-zinc-300">
+              <span className="text-cyan">{transferProgress?.stage || 'PROCESSING'}</span>
+              <span>
+                {transferProgress && transferProgress.totalBytes > 0
+                  ? `${(transferProgress.receivedBytes / (1024 * 1024)).toFixed(1)} / ${(transferProgress.totalBytes / (1024 * 1024)).toFixed(1)} MB${transferProgress.percent !== null ? ` · ${transferProgress.percent}%` : ''}`
+                  : transferProgress?.percent !== null && transferProgress?.percent !== undefined
+                    ? `${transferProgress.percent}%`
+                    : 'WORKING...'}
+              </span>
+            </div>
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+              <div
+                className={`h-full bg-cyan transition-all duration-150 ${
+                  transferProgress?.percent === null || transferProgress?.percent === undefined ? 'w-1/2 animate-pulse' : ''
+                }`}
+                style={
+                  transferProgress?.percent !== null && transferProgress?.percent !== undefined
+                    ? { width: `${Math.max(4, transferProgress.percent)}%` }
+                    : undefined
+                }
+              />
+            </div>
+          </div>
+        )}
 
         <div className="flex items-center gap-3">
           {!wallpaper.isVideo ? (

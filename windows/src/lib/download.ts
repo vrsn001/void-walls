@@ -29,6 +29,13 @@ const EXT: Record<Exclude<OutputFormat, 'original'>, string> = {
   png: 'png',
 };
 
+export interface DownloadProgress {
+  stage: string;
+  receivedBytes: number;
+  totalBytes: number;
+  percent: number | null;
+}
+
 export function canConvert(w: Wallpaper): boolean {
   return !w.isVideo && w.format.toUpperCase() !== 'GIF';
 }
@@ -44,14 +51,46 @@ export function sizeOptions(w: Wallpaper): SizeOption[] {
   return [original, ...PRESETS.filter((p) => p.longEdge! < longEdge)];
 }
 
-async function fetchOriginal(w: Wallpaper): Promise<Blob> {
+async function fetchOriginal(
+  w: Wallpaper,
+  onProgress?: (p: DownloadProgress) => void,
+): Promise<Blob> {
   const urls = [w.cdnUrl, w.rawUrl, getFullUrl(w)].filter((u): u is string => Boolean(u));
   let lastError: unknown;
   for (const url of urls) {
     try {
       const res = await fetch(url);
-      if (res.ok) return await res.blob();
-      lastError = new Error(`HTTP ${res.status}`);
+      if (!res.ok) {
+        lastError = new Error(`HTTP ${res.status}`);
+        continue;
+      }
+
+      const totalBytes = Number(res.headers.get('content-length') || '0');
+      const reader = res.body?.getReader();
+      if (!reader) {
+        const blob = await res.blob();
+        onProgress?.({ stage: 'DOWNLOADING', receivedBytes: blob.size, totalBytes: blob.size, percent: 100 });
+        return blob;
+      }
+
+      const chunks: BlobPart[] = [];
+      let receivedBytes = 0;
+      onProgress?.({ stage: 'DOWNLOADING', receivedBytes: 0, totalBytes, percent: totalBytes > 0 ? 0 : null });
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) {
+          chunks.push(value);
+          receivedBytes += value.byteLength;
+          onProgress?.({
+            stage: 'DOWNLOADING',
+            receivedBytes,
+            totalBytes,
+            percent: totalBytes > 0 ? Math.min(100, Math.round((receivedBytes / totalBytes) * 100)) : null,
+          });
+        }
+      }
+      return new Blob(chunks, { type: res.headers.get('content-type') || 'application/octet-stream' });
     } catch (err) {
       lastError = err;
     }
@@ -113,6 +152,7 @@ export async function downloadWallpaper(
   w: Wallpaper,
   format: OutputFormat = 'original',
   size: SizeOption | null = null,
+  onProgress?: (p: DownloadProgress) => void,
 ): Promise<string> {
   const longEdge = size?.longEdge ?? null;
 
@@ -120,12 +160,13 @@ export async function downloadWallpaper(
     if (isTauriRuntime()) {
       return await saveWallpaperFromUrl(w);
     }
-    const source = await fetchOriginal(w);
+    const source = await fetchOriginal(w, onProgress);
     browserSaveBlob(source, w.filename);
     return w.filename;
   }
 
-  const source = await fetchOriginal(w);
+  const source = await fetchOriginal(w, onProgress);
+  onProgress?.({ stage: 'TRANSCODING', receivedBytes: source.size, totalBytes: source.size, percent: 100 });
   const target = format === 'original' ? sourceFormat(w) : format;
   const blob = await convert(source, target, longEdge);
   const base = w.filename.replace(/\.[^.]+$/, '');
@@ -133,6 +174,7 @@ export async function downloadWallpaper(
   const outName = `${base}${suffix}.${EXT[target]}`;
 
   if (isTauriRuntime()) {
+    onProgress?.({ stage: 'WRITING TO PICTURES', receivedBytes: blob.size, totalBytes: blob.size, percent: 100 });
     return await saveWallpaperFromBlob(blob, outName);
   }
   browserSaveBlob(blob, outName);

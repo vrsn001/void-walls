@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import rawWallpapers from './data/wallpapers.json';
 import type { DesktopWallpaperStyle, Wallpaper } from './lib/types';
 import { getThumbnailUrl } from './lib/cdn';
-import { downloadWallpaper, type OutputFormat, type SizeOption } from './lib/download';
+import { downloadWallpaper, type DownloadProgress, type OutputFormat, type SizeOption } from './lib/download';
 import {
   isTauriRuntime,
   onGlobalShuffleShortcut,
+  onTransferProgress,
   setDesktopWallpaperFromUrl,
 } from './lib/desktop';
 import { useFavorites, toggleFavoriteId } from './lib/favorites';
@@ -100,6 +101,7 @@ export function App() {
   const [crtEnabled, setCrtEnabled] = useState(false);
   const [colorwayOpen, setColorwayOpen] = useState(false);
   const [stashSyncOpen, setStashSyncOpen] = useState(false);
+  const [transferProgress, setTransferProgress] = useState<DownloadProgress | null>(null);
 
   const subscribeSfx = useCallback((cb: () => void) => sound.subscribe(cb), []);
   const sfxEnabled = useSyncExternalStore(subscribeSfx, () => sound.isEnabled(), () => true);
@@ -213,21 +215,40 @@ export function App() {
     async (w: Wallpaper, style: DesktopWallpaperStyle = 'fill') => {
       sound.playDownload();
       notify(`SETTING DESKTOP WALLPAPER // ${w.title}`);
+      setTransferProgress({ stage: 'DOWNLOADING', receivedBytes: 0, totalBytes: 0, percent: null });
       try {
         if (isTauriRuntime()) {
           await setDesktopWallpaperFromUrl(w, style);
           sound.playDownloadComplete();
           notify(`DESKTOP APPLIED (${style.toUpperCase()}) // ${w.title}`);
         } else {
-          await downloadWallpaper(w);
+          await downloadWallpaper(w, 'original', null, setTransferProgress);
           notify(`BROWSER PREVIEW SAVED // ${w.filename}`);
         }
       } catch (err) {
         notify(`DESKTOP APPLY ERROR: ${err instanceof Error ? err.message : 'failed'}`);
+      } finally {
+        setTransferProgress(null);
       }
     },
     [notify],
   );
+
+  // Listen for byte-level transfer progress from Tauri backend
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    onTransferProgress((p) => {
+      setTransferProgress({
+        stage: p.stage,
+        receivedBytes: p.received_bytes,
+        totalBytes: p.total_bytes,
+        percent: p.percent,
+      });
+    }).then((fn) => {
+      unlisten = fn;
+    });
+    return () => unlisten?.();
+  }, []);
 
   const shuffleAndApplyDesktop = useCallback(() => {
     const pool = filtered.filter((w) => !w.isVideo);
@@ -271,12 +292,15 @@ export function App() {
     async (w: Wallpaper, format: OutputFormat = 'original', size: SizeOption | null = null) => {
       sound.playDownload();
       notify(`SAVING // ${w.title}...`);
+      setTransferProgress({ stage: 'DOWNLOADING', receivedBytes: 0, totalBytes: 0, percent: null });
       try {
-        const saved = await downloadWallpaper(w, format, size);
+        const saved = await downloadWallpaper(w, format, size, setTransferProgress);
         sound.playDownloadComplete();
         notify(`SAVED -> ${saved}`);
       } catch (err) {
         notify(`SAVE ERROR: ${err instanceof Error ? err.message : 'failed'}`);
+      } finally {
+        setTransferProgress(null);
       }
     },
     [notify],
@@ -616,6 +640,7 @@ export function App() {
           onSetDesktop={handleSetDesktop}
           onDownload={handleDownload}
           onStatus={notify}
+          transferProgress={transferProgress}
         />
       )}
 

@@ -11,15 +11,43 @@ use wallpaper::{
     write_normalized_png, WallpaperStyle,
 };
 
-#[tauri::command]
-async fn set_desktop_wallpaper_url(url: String, style: String) -> Result<String, String> {
+#[derive(Clone, serde::Serialize)]
+struct TransferProgress {
+    stage: String,
+    received_bytes: u64,
+    total_bytes: u64,
+    percent: Option<u8>,
+}
+
+fn emit_progress(app: &AppHandle, stage: &str, received_bytes: u64, total_bytes: u64) {
+    let percent = if total_bytes > 0 {
+        Some(((received_bytes.saturating_mul(100)) / total_bytes).min(100) as u8)
+    } else {
+        None
+    };
+    let _ = app.emit(
+        "void-transfer-progress",
+        TransferProgress {
+            stage: stage.to_string(),
+            received_bytes,
+            total_bytes,
+            percent,
+        },
+    );
+}
+
+async fn download_url_with_progress(
+    app: &AppHandle,
+    url: &str,
+    stage: &str,
+) -> Result<Vec<u8>, String> {
     let client = reqwest::Client::builder()
         .user_agent("VOID-WALLS-Desktop/1.0")
         .build()
         .map_err(|e| format!("HTTP client error: {e}"))?;
 
-    let resp = client
-        .get(&url)
+    let mut resp = client
+        .get(url)
         .send()
         .await
         .map_err(|e| format!("Download failed: {e}"))?;
@@ -28,11 +56,34 @@ async fn set_desktop_wallpaper_url(url: String, style: String) -> Result<String,
         return Err(format!("Download failed: HTTP {}", resp.status()));
     }
 
-    let bytes = resp
-        .bytes()
-        .await
-        .map_err(|e| format!("Failed reading bytes: {e}"))?;
+    let total_bytes = resp.content_length().unwrap_or(0);
+    let mut buffer = Vec::with_capacity(if total_bytes > 0 { total_bytes as usize } else { 65536 });
+    let mut received_bytes: u64 = 0;
+    let mut last_emit: u64 = 0;
+    emit_progress(app, stage, 0, total_bytes);
 
+    while let Some(chunk) = resp
+        .chunk()
+        .await
+        .map_err(|e| format!("Failed reading bytes: {e}"))?
+    {
+        buffer.extend_from_slice(&chunk);
+        received_bytes += chunk.len() as u64;
+        if received_bytes - last_emit >= 65_536 || (total_bytes > 0 && received_bytes >= total_bytes) {
+            emit_progress(app, stage, received_bytes, total_bytes);
+            last_emit = received_bytes;
+        }
+    }
+
+    emit_progress(app, stage, received_bytes, total_bytes.max(received_bytes));
+    Ok(buffer)
+}
+
+#[tauri::command]
+async fn set_desktop_wallpaper_url(app: AppHandle, url: String, style: String) -> Result<String, String> {
+    let bytes = download_url_with_progress(&app, &url, "DOWNLOADING").await?;
+
+    emit_progress(&app, "APPLYING TO WINDOWS", bytes.len() as u64, bytes.len() as u64);
     let dest = active_wallpaper_path()?;
     write_normalized_png(&bytes, &dest)?;
     let parsed_style = WallpaperStyle::from_str_lossy(&style);
@@ -60,28 +111,9 @@ async fn save_wallpaper_bytes(bytes: Vec<u8>, filename: String) -> Result<String
 }
 
 #[tauri::command]
-async fn save_wallpaper_url(url: String, filename: String) -> Result<String, String> {
-    let client = reqwest::Client::builder()
-        .user_agent("VOID-WALLS-Desktop/1.0")
-        .build()
-        .map_err(|e| format!("HTTP client error: {e}"))?;
-
-    let resp = client
-        .get(&url)
-        .send()
-        .await
-        .map_err(|e| format!("Download failed: {e}"))?;
-
-    if !resp.status().is_success() {
-        return Err(format!("Download failed: HTTP {}", resp.status()));
-    }
-
-    let bytes = resp
-        .bytes()
-        .await
-        .map_err(|e| format!("Failed reading bytes: {e}"))?;
-
-    save_wallpaper_bytes(bytes.to_vec(), filename).await
+async fn save_wallpaper_url(app: AppHandle, url: String, filename: String) -> Result<String, String> {
+    let bytes = download_url_with_progress(&app, &url, "SAVING TO PICTURES").await?;
+    save_wallpaper_bytes(bytes, filename).await
 }
 
 #[tauri::command]

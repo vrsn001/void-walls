@@ -17,6 +17,8 @@ export function StudioModal({ imageSrc, title, onStatus, onClose }: StudioModalP
   const [scanlines, setScanlines] = useState<boolean>(false);
   const [vignette, setVignette] = useState<number>(40);
   const [processing, setProcessing] = useState<boolean>(false);
+  const [crushProgress, setCrushProgress] = useState<{ stage: string; percent: number } | null>(null);
+  const [controlsCollapsed, setControlsCollapsed] = useState<boolean>(false);
   const [actionSuccess, setActionSuccess] = useState<'apply' | 'save' | null>(null);
 
   useEffect(() => {
@@ -40,6 +42,7 @@ export function StudioModal({ imageSrc, title, onStatus, onClose }: StudioModalP
   };
 
   const renderCrushedPng = async (): Promise<Blob> => {
+    setCrushProgress({ stage: 'LOADING SOURCE IMAGE', percent: 18 });
     const img = new Image();
     img.crossOrigin = 'anonymous';
     await new Promise<void>((resolve, reject) => {
@@ -53,6 +56,9 @@ export function StudioModal({ imageSrc, title, onStatus, onClose }: StudioModalP
     canvas.height = img.naturalHeight || img.height;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas context unavailable');
+
+    setCrushProgress({ stage: 'CRUSHING SHADOWS TO #000000', percent: 52 });
+    await new Promise((r) => setTimeout(r, 0));
 
     ctx.filter = `contrast(${contrast}%) brightness(${brightness}%)`;
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
@@ -73,6 +79,7 @@ export function StudioModal({ imageSrc, title, onStatus, onClose }: StudioModalP
       ctx.putImageData(imgData, 0, 0);
     }
 
+    setCrushProgress({ stage: 'RENDERING VIGNETTE & ENCODING PNG', percent: 82 });
     if (vignette > 0) {
       const radius = Math.max(canvas.width, canvas.height) * 0.75;
       const gradient = ctx.createRadialGradient(
@@ -106,7 +113,9 @@ export function StudioModal({ imageSrc, title, onStatus, onClose }: StudioModalP
     setProcessing(true);
     try {
       const blob = await renderCrushedPng();
+      setCrushProgress({ stage: 'APPLYING TO WINDOWS DESKTOP', percent: 96 });
       await setDesktopWallpaperFromBlob(blob, 'fill');
+      setCrushProgress({ stage: 'APPLIED', percent: 100 });
       sound.playDownloadComplete();
       setActionSuccess('apply');
       onStatus?.(`DESKTOP WALLPAPER APPLIED (BLACK CRUSHED) // ${title}`);
@@ -115,6 +124,7 @@ export function StudioModal({ imageSrc, title, onStatus, onClose }: StudioModalP
       onStatus?.(`APPLY ERROR: ${err instanceof Error ? err.message : 'failed'}`);
     } finally {
       setProcessing(false);
+      setCrushProgress(null);
     }
   };
 
@@ -123,6 +133,7 @@ export function StudioModal({ imageSrc, title, onStatus, onClose }: StudioModalP
     setProcessing(true);
     try {
       const blob = await renderCrushedPng();
+      setCrushProgress({ stage: 'SAVING CRUSHED PNG', percent: 96 });
       const safe = `${title.replace(/[^a-z0-9]/gi, '_').toLowerCase()}_amoled.png`;
       if (isTauriRuntime()) {
         const savedPath = await saveWallpaperFromBlob(blob, safe);
@@ -142,6 +153,7 @@ export function StudioModal({ imageSrc, title, onStatus, onClose }: StudioModalP
       onStatus?.(`SAVE ERROR: ${err instanceof Error ? err.message : 'failed'}`);
     } finally {
       setProcessing(false);
+      setCrushProgress(null);
     }
   };
 
@@ -215,58 +227,87 @@ export function StudioModal({ imageSrc, title, onStatus, onClose }: StudioModalP
           </div>
 
           <div className="md:col-span-5 p-4 flex flex-col justify-between gap-4 bg-[#0a0a0f]">
-            <div className="space-y-4">
-              <SliderControl
-                label="PURE #000000 CRUSH"
-                value={`${blackCrush}%`}
-                min={0}
-                max={60}
-                current={blackCrush}
-                onChange={setBlackCrush}
-                hint="Crushes dark shadows directly to #000000 true black"
-              />
-              <SliderControl
-                label="CONTRAST BOOST"
-                value={`${contrast}%`}
-                min={60}
-                max={180}
-                current={contrast}
-                onChange={setContrast}
-              />
-              <SliderControl
-                label="BRIGHTNESS"
-                value={`${brightness}%`}
-                min={50}
-                max={150}
-                current={brightness}
-                onChange={setBrightness}
-              />
-              <SliderControl
-                label="CRT VIGNETTE"
-                value={`${vignette}%`}
-                min={0}
-                max={100}
-                current={vignette}
-                onChange={setVignette}
-              />
+            <button
+              type="button"
+              onClick={() => {
+                sound.playSwitch();
+                setControlsCollapsed((v) => !v);
+              }}
+              className="md:hidden w-full flex items-center justify-between border-b border-border pb-2 text-[10px] font-mono text-zinc-400 cursor-pointer"
+            >
+              <span>STUDIO SHEET CONTROLS</span>
+              <span>{controlsCollapsed ? 'EXPAND' : 'COLLAPSE'}</span>
+            </button>
 
-              <button
-                onClick={() => {
-                  sound.playSwitch();
-                  setScanlines((v) => !v);
-                }}
-                className={`w-full flex items-center justify-between px-3 py-2 border text-xs font-mono cursor-pointer ${
-                  scanlines ? 'border-cyan/60 bg-cyan/10 text-cyan' : 'border-white/10 text-zinc-400'
-                }`}
-              >
-                <span className="flex items-center gap-2">
-                  <Tv className="h-3.5 w-3.5" /> BURN SCANLINES INTO EXPORT
-                </span>
-                <span>{scanlines ? 'ON' : 'OFF'}</span>
-              </button>
-            </div>
+            {!controlsCollapsed && (
+              <div className="space-y-4">
+                <SliderControl
+                  label="PURE #000000 CRUSH"
+                  value={`${blackCrush}%`}
+                  min={0}
+                  max={60}
+                  current={blackCrush}
+                  onChange={setBlackCrush}
+                  hint="Crushes dark shadows directly to #000000 true black"
+                />
+                <SliderControl
+                  label="CONTRAST BOOST"
+                  value={`${contrast}%`}
+                  min={60}
+                  max={180}
+                  current={contrast}
+                  onChange={setContrast}
+                />
+                <SliderControl
+                  label="BRIGHTNESS"
+                  value={`${brightness}%`}
+                  min={50}
+                  max={150}
+                  current={brightness}
+                  onChange={setBrightness}
+                />
+                <SliderControl
+                  label="CRT VIGNETTE"
+                  value={`${vignette}%`}
+                  min={0}
+                  max={100}
+                  current={vignette}
+                  onChange={setVignette}
+                />
+
+                <button
+                  onClick={() => {
+                    sound.playSwitch();
+                    setScanlines((v) => !v);
+                  }}
+                  className={`w-full flex items-center justify-between px-3 py-2 border text-xs font-mono cursor-pointer ${
+                    scanlines ? 'border-cyan/60 bg-cyan/10 text-cyan' : 'border-white/10 text-zinc-400'
+                  }`}
+                >
+                  <span className="flex items-center gap-2">
+                    <Tv className="h-3.5 w-3.5" /> BURN SCANLINES INTO EXPORT
+                  </span>
+                  <span>{scanlines ? 'ON' : 'OFF'}</span>
+                </button>
+              </div>
+            )}
 
             <div className="space-y-2 pt-2 border-t border-border">
+              {processing && crushProgress && (
+                <div className="space-y-1 pb-1">
+                  <div className="flex items-center justify-between text-[10px] font-mono">
+                    <span className="text-cyan">{crushProgress.stage}</span>
+                    <span className="text-zinc-300">{crushProgress.percent}%</span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                    <div
+                      className="h-full bg-cyan transition-all duration-150"
+                      style={{ width: `${crushProgress.percent}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
               <button
                 onClick={handleApplyDesktop}
                 disabled={processing}

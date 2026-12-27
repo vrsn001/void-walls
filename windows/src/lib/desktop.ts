@@ -61,7 +61,23 @@ export async function quitApp(): Promise<void> {
   if (isTauriRuntime()) await invoke('app_quit');
 }
 
+export interface NativeTransferProgress {
+  stage: string;
+  received_bytes: number;
+  total_bytes: number;
+  percent: number | null;
+}
+
 export async function onGlobalShuffleShortcut(handler: () => void): Promise<() => void> {
   if (!isTauriRuntime()) return () => {};
   return listen('void-shuffle-wallpaper', () => handler());
+}
+
+export async function onTransferProgress(
+  handler: (progress: NativeTransferProgress) => void,
+): Promise<() => void> {
+  if (!isTauriRuntime()) return () => {};
+  return listen<NativeTransferProgress>('void-transfer-progress', (event) => {
+    handler(event.payload);
+  });
 }

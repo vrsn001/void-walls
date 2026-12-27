@@ -45,12 +45,23 @@ enum class WallpaperTarget(val label: String) {
     BOTH("HOME + LOCK"),
 }
 
+data class TransferProgressState(
+    val stage: String,
+    val receivedBytes: Long = 0L,
+    val totalBytes: Long = 0L,
+    val percent: Float? = null,
+)
+
 class WallpaperApplier(
     private val context: Context,
     private val prefs: VoidPreferences,
     private val client: OkHttpClient = OkHttpClient(),
 ) {
-    suspend fun fetchOriginalBytes(wallpaper: Wallpaper): ByteArray = withContext(Dispatchers.IO) {
+    suspend fun fetchOriginalBytes(
+        wallpaper: Wallpaper,
+        stage: String = "DOWNLOADING",
+        onProgress: ((TransferProgressState) -> Unit)? = null,
+    ): ByteArray = withContext(Dispatchers.IO) {
         val candidates = listOfNotNull(
             wallpaper.cdnUrl?.takeIf { it.isNotBlank() },
             wallpaper.rawUrl?.takeIf { it.isNotBlank() },
@@ -63,15 +74,40 @@ class WallpaperApplier(
                 val req = Request.Builder().url(url).build()
                 client.newCall(req).execute().use { res ->
                     check(res.isSuccessful) { "HTTP ${res.code}" }
-                    return@withContext res.body?.bytes() ?: error("Empty response")
+                    val body = res.body ?: error("Empty response")
+                    val total = body.contentLength().coerceAtLeast(0L)
+                    onProgress?.invoke(TransferProgressState(stage, 0L, total, if (total > 0L) 0f else null))
+
+                    val stream = body.byteStream()
+                    val out = ByteArrayOutputStream(if (total > 0L) total.toInt() else 65_536)
+                    val buffer = ByteArray(16_384)
+                    var received = 0L
+                    var lastReport = 0L
+                    while (true) {
+                        val read = stream.read(buffer)
+                        if (read == -1) break
+                        out.write(buffer, 0, read)
+                        received += read
+                        if (received - lastReport >= 65_536L || (total > 0L && received >= total)) {
+                            val pct = if (total > 0L) (received.toFloat() / total).coerceIn(0f, 1f) else null
+                            onProgress?.invoke(TransferProgressState(stage, received, total, pct))
+                            lastReport = received
+                        }
+                    }
+                    onProgress?.invoke(TransferProgressState(stage, received, max(total, received), 1f))
+                    return@withContext out.toByteArray()
                 }
             }.onFailure { lastError = it }
         }
         throw lastError ?: IllegalStateException("No downloadable URL")
     }
 
-    suspend fun fetchBitmap(wallpaper: Wallpaper): Bitmap = withContext(Dispatchers.IO) {
-        val bytes = fetchOriginalBytes(wallpaper)
+    suspend fun fetchBitmap(
+        wallpaper: Wallpaper,
+        onProgress: ((TransferProgressState) -> Unit)? = null,
+    ): Bitmap = withContext(Dispatchers.IO) {
+        val bytes = fetchOriginalBytes(wallpaper, stage = "FETCHING IMAGE", onProgress = onProgress)
+        onProgress?.invoke(TransferProgressState("DECODING BITMAP", bytes.size.toLong(), bytes.size.toLong(), 1f))
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
             ?: error("Unable to decode image bitmap")
     }
@@ -115,18 +151,21 @@ class WallpaperApplier(
         wallpaper: Wallpaper,
         format: OutputFormat = OutputFormat.ORIGINAL,
         preset: SizePreset = SizePreset.ORIGINAL,
+        onProgress: ((TransferProgressState) -> Unit)? = null,
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
-            val rawBytes = fetchOriginalBytes(wallpaper)
+            val rawBytes = fetchOriginalBytes(wallpaper, stage = "DOWNLOADING", onProgress = onProgress)
             val baseName = wallpaper.filename.substringBeforeLast('.')
 
             if (wallpaper.isVideo) {
+                onProgress?.invoke(TransferProgressState("SAVING VIDEO", rawBytes.size.toLong(), rawBytes.size.toLong(), 1f))
                 val fileName = wallpaper.filename
                 writeMediaStoreVideo(rawBytes, fileName)
                 return@runCatching fileName
             }
 
             if (format == OutputFormat.ORIGINAL && preset == SizePreset.ORIGINAL) {
+                onProgress?.invoke(TransferProgressState("SAVING TO GALLERY", rawBytes.size.toLong(), rawBytes.size.toLong(), 1f))
                 val ext = wallpaper.format.lowercase().ifBlank { "png" }
                 val mime = when (ext) {
                     "jpg", "jpeg" -> "image/jpeg"
@@ -138,6 +177,7 @@ class WallpaperApplier(
                 return@runCatching wallpaper.filename
             }
 
+            onProgress?.invoke(TransferProgressState("TRANSCODING", rawBytes.size.toLong(), rawBytes.size.toLong(), 1f))
             val decoded = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size)
                 ?: error("Failed to decode image for conversion")
             val targetFormat = when (format) {
@@ -154,9 +194,12 @@ class WallpaperApplier(
         }
     }
 
-    suspend fun prepareShareUri(wallpaper: Wallpaper): Result<Uri> = withContext(Dispatchers.IO) {
+    suspend fun prepareShareUri(
+        wallpaper: Wallpaper,
+        onProgress: ((TransferProgressState) -> Unit)? = null,
+    ): Result<Uri> = withContext(Dispatchers.IO) {
         runCatching {
-            val bytes = fetchOriginalBytes(wallpaper)
+            val bytes = fetchOriginalBytes(wallpaper, stage = "PREPARING SHARE", onProgress = onProgress)
             val dir = File(context.cacheDir, "exports").apply { mkdirs() }
             val safeName = wallpaper.filename.replace(Regex("[^a-zA-Z0-9._-]"), "_")
             val file = File(dir, safeName)
@@ -165,9 +208,13 @@ class WallpaperApplier(
         }
     }
 
-    suspend fun stageLiveVideoAndLaunchChooser(wallpaper: Wallpaper): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun stageLiveVideoAndLaunchChooser(
+        wallpaper: Wallpaper,
+        onProgress: ((TransferProgressState) -> Unit)? = null,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            val bytes = fetchOriginalBytes(wallpaper)
+            val bytes = fetchOriginalBytes(wallpaper, stage = "DOWNLOADING VIDEO LOOP", onProgress = onProgress)
+            onProgress?.invoke(TransferProgressState("PREPARING LIVE ENGINE", bytes.size.toLong(), bytes.size.toLong(), 1f))
             val dir = File(context.filesDir, "live_loops").apply { mkdirs() }
             val outFile = File(dir, "active_loop.mp4")
             outFile.writeBytes(bytes)

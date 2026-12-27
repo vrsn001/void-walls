@@ -61,6 +61,7 @@ import com.voidwalls.app.engine.PhoneConvertParams
 import com.voidwalls.app.engine.PhoneConverterEngine
 import com.voidwalls.app.engine.PhoneFitMode
 import com.voidwalls.app.engine.PhoneRatioPreset
+import com.voidwalls.app.engine.TransferProgressState
 import com.voidwalls.app.engine.WallpaperApplier
 import com.voidwalls.app.engine.WallpaperTarget
 import com.voidwalls.app.ui.theme.LocalVoidColorway
@@ -78,6 +79,7 @@ fun PhoneConverterSheet(
     wallpaper: Wallpaper,
     applier: WallpaperApplier,
     isBusy: Boolean,
+    transferProgress: TransferProgressState? = null,
     onApply: (Bitmap, WallpaperTarget) -> Unit,
     onSave: (Bitmap) -> Unit,
     onClose: () -> Unit,
@@ -93,15 +95,18 @@ fun PhoneConverterSheet(
     var crushBlacks by remember { mutableStateOf(false) }
     var showClockGuide by remember { mutableStateOf(true) }
     var showApplyTargets by remember { mutableStateOf(false) }
+    var controlsExpanded by remember { mutableStateOf(true) }
 
     var fullBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var previewSource by remember { mutableStateOf<Bitmap?>(null) }
     var previewConverted by remember { mutableStateOf<Bitmap?>(null) }
+    var fetchProgress by remember { mutableStateOf<TransferProgressState?>(null) }
     var loadError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(wallpaper.id) {
+        fetchProgress = TransferProgressState("LOADING DESKTOP SOURCE")
         runCatching {
-            val bmp = applier.fetchBitmap(wallpaper)
+            val bmp = applier.fetchBitmap(wallpaper) { p -> fetchProgress = p }
             fullBitmap = bmp
             val scale = minOf(1f, 1080f / max(bmp.width, bmp.height))
             previewSource = if (scale < 1f) {
@@ -115,6 +120,7 @@ fun PhoneConverterSheet(
                 bmp
             }
         }.onFailure { loadError = it.message }
+        fetchProgress = null
     }
 
     val previewParams = PhoneConvertParams(
@@ -287,154 +293,163 @@ fun PhoneConverterSheet(
                         }
                     }
                 }
-                else -> CircularProgressIndicator(color = accent)
+                else -> Column(
+                    modifier = Modifier.padding(horizontal = 32.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    CircularProgressIndicator(color = accent)
+                    fetchProgress?.let { VoidProgressIndicator(progress = it) }
+                }
             }
         }
 
-        // ─── Bottom Controls ───
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(Color(0xFF111219))
-                .verticalScroll(rememberScrollState())
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp),
-        ) {
-            // Row 1: Conversion Mode Chips
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                PhoneFitMode.entries.forEach { m ->
-                    VoidChip(m.label, mode == m, accent) { mode = m }
-                }
-            }
-
-            // Row 2: Portrait Ratio Presets + AMOLED Crush Toggle
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                PhoneRatioPreset.entries.forEach { p ->
-                    VoidChip(p.label, preset == p, accent) { preset = p }
-                }
-                VoidChip(
-                    label = if (crushBlacks) "AMOLED CRUSH: ON" else "AMOLED CRUSH",
-                    selected = crushBlacks,
-                    accent = accent,
-                    onClick = { crushBlacks = !crushBlacks },
-                )
-            }
-
-            // Horizontal Pan Slider (super handy for 1-handed PC->Phone framing!)
-            if (mode == PhoneFitMode.SMART_CROP) {
-                ConverterSlider(
-                    label = "HORIZONTAL FRAME (L <-> R)",
-                    valueLabel = "${(panX * 100).roundToInt()}%",
-                    value = panX,
-                    range = -1f..1f,
-                    accent = accent,
-                    onChange = { panX = it },
-                )
-            }
-
-            ConverterSlider(
-                label = "ZOOM",
-                valueLabel = String.format(Locale.US, "%.2fx", zoom),
-                value = zoom,
-                range = if (mode == PhoneFitMode.SMART_CROP) 1f..2.5f else 0.85f..1.8f,
-                accent = accent,
-                onChange = { zoom = it },
-            )
-
-            if (mode == PhoneFitMode.BLUR_CANVAS) {
-                ConverterSlider(
-                    label = "AMBIENT BLUR",
-                    valueLabel = "${blurIntensity.roundToInt()}",
-                    value = blurIntensity,
-                    range = 8f..48f,
-                    accent = accent,
-                    onChange = { blurIntensity = it },
-                )
-            }
-
-            if (showApplyTargets) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    WallpaperTarget.entries.forEach { target ->
-                        val shape = RoundedCornerShape(VoidDimens.ControlRadius)
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(shape)
-                                .background(accent.copy(alpha = 0.15f), RoundedCornerShape(14.dp))
-                                .border(1.dp, accent.copy(alpha = 0.75f), shape)
-                                .clickable(enabled = fullBitmap != null && !isBusy) {
-                                    showApplyTargets = false
-                                    fullBitmap?.let { src ->
-                                        val base = PhoneConverterEngine.convertToPhone(src, exportParams)
-                                        val finalBmp = if (!crushBlacks) base else {
-                                            BlackCrusherEngine.processBitmap(
-                                                base,
-                                                BlackCrushParams(blackCrushPercent = 28, contrastPercent = 115, brightnessPercent = 100, vignettePercent = 25),
-                                            ).also { if (it !== base) base.recycle() }
+        // ─── Collapsible LDSG Bottom Sheet ───
+        VoidBottomControlSheet(
+            sheetTitle = "PC → PHONE CROP SHEET",
+            expanded = controlsExpanded,
+            onExpandedChange = { controlsExpanded = it },
+            progress = transferProgress,
+            footerActions = {
+                if (showApplyTargets) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        WallpaperTarget.entries.forEach { target ->
+                            val shape = RoundedCornerShape(VoidDimens.ControlRadius)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(shape)
+                                    .background(accent.copy(alpha = 0.15f), RoundedCornerShape(14.dp))
+                                    .border(1.dp, accent.copy(alpha = 0.75f), shape)
+                                    .clickable(enabled = fullBitmap != null && !isBusy) {
+                                        showApplyTargets = false
+                                        fullBitmap?.let { src ->
+                                            val base = PhoneConverterEngine.convertToPhone(src, exportParams)
+                                            val finalBmp = if (!crushBlacks) base else {
+                                                BlackCrusherEngine.processBitmap(
+                                                    base,
+                                                    BlackCrushParams(blackCrushPercent = 28, contrastPercent = 115, brightnessPercent = 100, vignettePercent = 25),
+                                                ).also { if (it !== base) base.recycle() }
+                                            }
+                                            onApply(finalBmp, target)
                                         }
-                                        onApply(finalBmp, target)
                                     }
-                                }
-                                .padding(vertical = 10.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(target.label, style = MaterialTheme.typography.labelSmall, color = accent)
-                        }
-                    }
-                }
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                val shape = RoundedCornerShape(VoidDimens.ControlRadius)
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(44.dp)
-                        .clip(shape)
-                        .background(accent)
-                        .clickable(enabled = fullBitmap != null && !isBusy) {
-                            showApplyTargets = !showApplyTargets
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(Icons.Default.Wallpaper, null, tint = Color.Black, modifier = Modifier.size(16.dp))
-                        Text("Set on phone", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold), color = Color.Black)
-                    }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .height(44.dp)
-                        .clip(shape)
-                        .background(VoidPalette.VoidCard, RoundedCornerShape(14.dp))
-                        .border(1.dp, accent.copy(alpha = 0.65f), shape)
-                        .clickable(enabled = fullBitmap != null && !isBusy) {
-                            fullBitmap?.let { src ->
-                                val base = PhoneConverterEngine.convertToPhone(src, exportParams)
-                                val finalBmp = if (!crushBlacks) base else {
-                                    BlackCrusherEngine.processBitmap(
-                                        base,
-                                        BlackCrushParams(blackCrushPercent = 28, contrastPercent = 115, brightnessPercent = 100, vignettePercent = 25),
-                                    ).also { if (it !== base) base.recycle() }
-                                }
-                                onSave(finalBmp)
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(target.label, style = MaterialTheme.typography.labelSmall, color = accent)
                             }
                         }
-                        .padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(Icons.Default.Download, null, tint = accent, modifier = Modifier.size(16.dp))
-                        Text("SAVE 9:16", style = MaterialTheme.typography.labelMedium, color = accent)
                     }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    val shape = RoundedCornerShape(VoidDimens.ControlRadius)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                            .clip(shape)
+                            .background(accent)
+                            .clickable(enabled = fullBitmap != null && !isBusy) {
+                                showApplyTargets = !showApplyTargets
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Default.Wallpaper, null, tint = Color.Black, modifier = Modifier.size(16.dp))
+                            Text("Set on phone", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold), color = Color.Black)
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .height(44.dp)
+                            .clip(shape)
+                            .background(VoidPalette.VoidCard, RoundedCornerShape(14.dp))
+                            .border(1.dp, accent.copy(alpha = 0.65f), shape)
+                            .clickable(enabled = fullBitmap != null && !isBusy) {
+                                fullBitmap?.let { src ->
+                                    val base = PhoneConverterEngine.convertToPhone(src, exportParams)
+                                    val finalBmp = if (!crushBlacks) base else {
+                                        BlackCrusherEngine.processBitmap(
+                                            base,
+                                            BlackCrushParams(blackCrushPercent = 28, contrastPercent = 115, brightnessPercent = 100, vignettePercent = 25),
+                                        ).also { if (it !== base) base.recycle() }
+                                    }
+                                    onSave(finalBmp)
+                                }
+                            }
+                            .padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Default.Download, null, tint = accent, modifier = Modifier.size(16.dp))
+                            Text("SAVE 9:16", style = MaterialTheme.typography.labelMedium, color = accent)
+                        }
+                    }
+                }
+            },
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(9.dp),
+            ) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    PhoneFitMode.entries.forEach { m ->
+                        VoidChip(m.label, mode == m, accent) { mode = m }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    PhoneRatioPreset.entries.forEach { p ->
+                        VoidChip(p.label, preset == p, accent) { preset = p }
+                    }
+                    VoidChip(
+                        label = if (crushBlacks) "AMOLED CRUSH: ON" else "AMOLED CRUSH",
+                        selected = crushBlacks,
+                        accent = accent,
+                        onClick = { crushBlacks = !crushBlacks },
+                    )
+                }
+
+                if (mode == PhoneFitMode.SMART_CROP) {
+                    ConverterSlider(
+                        label = "HORIZONTAL FRAME (L <-> R)",
+                        valueLabel = "${(panX * 100).roundToInt()}%",
+                        value = panX,
+                        range = -1f..1f,
+                        accent = accent,
+                        onChange = { panX = it },
+                    )
+                }
+
+                ConverterSlider(
+                    label = "ZOOM",
+                    valueLabel = String.format(Locale.US, "%.2fx", zoom),
+                    value = zoom,
+                    range = if (mode == PhoneFitMode.SMART_CROP) 1f..2.5f else 0.85f..1.8f,
+                    accent = accent,
+                    onChange = { zoom = it },
+                )
+
+                if (mode == PhoneFitMode.BLUR_CANVAS) {
+                    ConverterSlider(
+                        label = "AMBIENT BLUR",
+                        valueLabel = "${blurIntensity.roundToInt()}",
+                        value = blurIntensity,
+                        range = 8f..48f,
+                        accent = accent,
+                        onChange = { blurIntensity = it },
+                    )
                 }
             }
         }

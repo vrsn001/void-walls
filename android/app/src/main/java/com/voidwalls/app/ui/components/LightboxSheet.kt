@@ -102,6 +102,7 @@ import com.voidwalls.app.data.model.Wallpaper
 import com.voidwalls.app.engine.Fx
 import com.voidwalls.app.engine.OutputFormat
 import com.voidwalls.app.engine.SizePreset
+import com.voidwalls.app.engine.TransferProgressState
 import com.voidwalls.app.engine.WallpaperTarget
 import com.voidwalls.app.ui.theme.LocalVoidColorway
 import com.voidwalls.app.ui.theme.PlusJakartaFamily
@@ -119,6 +120,7 @@ fun LightboxSheet(
     activeWallpaper: Wallpaper,
     favorites: Set<String>,
     isBusy: Boolean,
+    transferProgress: TransferProgressState? = null,
     onWallpaperChanged: (Wallpaper) -> Unit,
     onClose: () -> Unit,
     onToggleFavorite: (Wallpaper) -> Unit,
@@ -459,6 +461,11 @@ fun LightboxSheet(
                             )
                         }
                     }
+                }
+
+                if (transferProgress != null) {
+                    Spacer(Modifier.height(10.dp))
+                    VoidProgressIndicator(progress = transferProgress)
                 }
 
                 Spacer(Modifier.height(14.dp))

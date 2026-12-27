@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import com.voidwalls.app.data.model.Wallpaper
 import com.voidwalls.app.engine.BlackCrushParams
 import com.voidwalls.app.engine.BlackCrusherEngine
+import com.voidwalls.app.engine.TransferProgressState
 import com.voidwalls.app.engine.WallpaperApplier
 import com.voidwalls.app.engine.WallpaperTarget
 import com.voidwalls.app.ui.theme.LocalVoidColorway
@@ -62,6 +63,7 @@ fun StudioCrusherSheet(
     wallpaper: Wallpaper,
     applier: WallpaperApplier,
     isBusy: Boolean,
+    transferProgress: TransferProgressState? = null,
     onApply: (Bitmap, WallpaperTarget) -> Unit,
     onSave: (Bitmap) -> Unit,
     onClose: () -> Unit,
@@ -73,15 +75,18 @@ fun StudioCrusherSheet(
     var brightness by remember { mutableFloatStateOf(100f) }
     var vignette by remember { mutableFloatStateOf(40f) }
     var scanlines by remember { mutableStateOf(false) }
+    var controlsExpanded by remember { mutableStateOf(true) }
 
     var fullBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var previewSource by remember { mutableStateOf<Bitmap?>(null) }
     var previewCrushed by remember { mutableStateOf<Bitmap?>(null) }
+    var fetchProgress by remember { mutableStateOf<TransferProgressState?>(null) }
     var loadError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(wallpaper.id) {
+        fetchProgress = TransferProgressState("LOADING STUDIO SOURCE")
         runCatching {
-            val bmp = applier.fetchBitmap(wallpaper)
+            val bmp = applier.fetchBitmap(wallpaper) { p -> fetchProgress = p }
             fullBitmap = bmp
             val scale = minOf(1f, 960f / max(bmp.width, bmp.height))
             previewSource = if (scale < 1f) {
@@ -90,6 +95,7 @@ fun StudioCrusherSheet(
                 bmp
             }
         }.onFailure { loadError = it.message }
+        fetchProgress = null
     }
 
     val params = BlackCrushParams(
@@ -163,80 +169,95 @@ fun StudioCrusherSheet(
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize(),
                 )
-                else -> CircularProgressIndicator(color = accent)
+                else -> Column(
+                    modifier = Modifier.padding(horizontal = 32.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    CircularProgressIndicator(color = accent)
+                    fetchProgress?.let { VoidProgressIndicator(progress = it) }
+                }
             }
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(Color(0xFF111219))
-                .verticalScroll(rememberScrollState())
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            CrusherSlider("PURE #000000 CRUSH", "${blackCrush.roundToInt()}%", blackCrush, 0f..60f, accent) { blackCrush = it }
-            CrusherSlider("CONTRAST", "${contrast.roundToInt()}%", contrast, 60f..180f, accent) { contrast = it }
-            CrusherSlider("BRIGHTNESS", "${brightness.roundToInt()}%", brightness, 50f..160f, accent) { brightness = it }
-            CrusherSlider("OLED VIGNETTE", "${vignette.roundToInt()}%", vignette, 0f..100f, accent) { vignette = it }
+        VoidBottomControlSheet(
+            sheetTitle = "AMOLED STUDIO SHEET",
+            expanded = controlsExpanded,
+            onExpandedChange = { controlsExpanded = it },
+            progress = transferProgress,
+            footerActions = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    val btnShape = RoundedCornerShape(14.dp)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                            .clip(btnShape)
+                            .background(accent)
+                            .clickable(enabled = fullBitmap != null && !isBusy) {
+                                fullBitmap?.let { src ->
+                                    val processed = BlackCrusherEngine.processBitmap(src, params)
+                                    onApply(processed, WallpaperTarget.BOTH)
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Default.Wallpaper, null, tint = Color.Black, modifier = Modifier.size(16.dp))
+                            Text("APPLY CRUSHED", style = MaterialTheme.typography.labelMedium, color = Color.Black)
+                        }
+                    }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                VoidChip(
-                    label = if (scanlines) "SCANLINES: ON" else "SCANLINES: OFF",
-                    selected = scanlines,
-                    accent = accent,
-                    onClick = { scanlines = !scanlines },
-                )
-                Text(
-                    text = "0-NIT OLED POWER SAVER",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = VoidPalette.VoidMuted,
-                )
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(44.dp)
-                        .background(accent)
-                        .clickable(enabled = fullBitmap != null && !isBusy) {
-                            fullBitmap?.let { src ->
-                                val processed = BlackCrusherEngine.processBitmap(src, params)
-                                onApply(processed, WallpaperTarget.BOTH)
+                    Box(
+                        modifier = Modifier
+                            .height(44.dp)
+                            .clip(btnShape)
+                            .background(VoidPalette.VoidCard, btnShape)
+                            .border(1.dp, accent.copy(alpha = 0.65f), btnShape)
+                            .clickable(enabled = fullBitmap != null && !isBusy) {
+                                fullBitmap?.let { src ->
+                                    val processed = BlackCrusherEngine.processBitmap(src, params)
+                                    onSave(processed)
+                                }
                             }
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(Icons.Default.Wallpaper, null, tint = Color.Black, modifier = Modifier.size(16.dp))
-                        Text("APPLY CRUSHED", style = MaterialTheme.typography.labelMedium, color = Color.Black)
+                            .padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Default.Download, null, tint = accent, modifier = Modifier.size(16.dp))
+                            Text("PNG", style = MaterialTheme.typography.labelMedium, color = accent)
+                        }
                     }
                 }
+            },
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                CrusherSlider("PURE #000000 CRUSH", "${blackCrush.roundToInt()}%", blackCrush, 0f..60f, accent) { blackCrush = it }
+                CrusherSlider("CONTRAST", "${contrast.roundToInt()}%", contrast, 60f..180f, accent) { contrast = it }
+                CrusherSlider("BRIGHTNESS", "${brightness.roundToInt()}%", brightness, 50f..160f, accent) { brightness = it }
+                CrusherSlider("OLED VIGNETTE", "${vignette.roundToInt()}%", vignette, 0f..100f, accent) { vignette = it }
 
-                Box(
-                    modifier = Modifier
-                        .height(44.dp)
-                        .background(VoidPalette.VoidCard, RoundedCornerShape(14.dp))
-                        .border(1.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
-                        .clickable(enabled = fullBitmap != null && !isBusy) {
-                            fullBitmap?.let { src ->
-                                val processed = BlackCrusherEngine.processBitmap(src, params)
-                                onSave(processed)
-                            }
-                        }
-                        .padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.Center,
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(Icons.Default.Download, null, tint = accent, modifier = Modifier.size(16.dp))
-                        Text("PNG", style = MaterialTheme.typography.labelMedium, color = accent)
-                    }
+                    VoidChip(
+                        label = if (scanlines) "SCANLINES: ON" else "SCANLINES: OFF",
+                        selected = scanlines,
+                        accent = accent,
+                        onClick = { scanlines = !scanlines },
+                    )
+                    Text(
+                        text = "0-NIT OLED POWER SAVER",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = VoidPalette.VoidMuted,
+                    )
                 }
             }
         }
